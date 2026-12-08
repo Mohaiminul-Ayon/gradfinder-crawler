@@ -1,0 +1,11 @@
+UNITID,INSTNM,CITY,STABBR,WEBADDR,HLOFFER,SECTOR
+100001,Alpha University,Austin,TX,www.alpha.edu/,9,1
+100002,Beta State University,Boise,ID,HTTPS://WWW.Beta.EDU/#home,9,1
+100003,Gamma College,Main Campus,PA,www.gamma.edu,7,2
+100004,Gamma College,West Campus,PA,www.gamma-west.edu,9,2
+100005,Delta Institute,Denver,CO,http://www.delta.edu,9,1
+100006,Epsilon School,Erie,PA,not a url,9,1
+100007,Zeta Community College,Zion,IL,www.zeta.edu,3,1
+100008,Eta University,Eugene,OR,www.eta.edu,,1
+100001,Alpha University,Austin,TX,www.alpha.edu/,9,1
+,Nameless,Nowhere,NA,www.nameless.edu,9,1

@@ -1,0 +1,105 @@
+{
+  "name": "us-cs-phd-beta",
+  "approved": "S0-06, founder 2026-12-07",
+  "programs": [
+    {
+      "id": "utsa-cs",
+      "institution_id": "ipeds:229027",
+      "department": "Computer Science",
+      "program": "PhD in Computer Science",
+      "override": {
+        "start_urls": [
+          "https://future.utsa.edu/programs/doctoral/computer-science/",
+          "https://caicc.utsa.edu/computer-science/"
+        ],
+        "scope": [
+          {
+            "prefix": "https://future.utsa.edu/programs/doctoral/computer-science/",
+            "purpose": "program"
+          },
+          {
+            "prefix": "https://caicc.utsa.edu/computer-science/",
+            "purpose": "department"
+          }
+        ],
+        "approved": "S0-06 manual review 2026-12-07"
+      }
+    },
+    {
+      "id": "georgetown-cs",
+      "institution_id": "ipeds:131496",
+      "department": "Computer Science",
+      "program": "PhD in Computer Science",
+      "override": {
+        "start_urls": [
+          "https://cs.georgetown.edu/graduate/phd/",
+          "https://cs.georgetown.edu/"
+        ],
+        "scope": [
+          {
+            "prefix": "https://cs.georgetown.edu/",
+            "purpose": "department"
+          }
+        ],
+        "approved": "S0-06 manual review 2026-12-07"
+      }
+    },
+    {
+      "id": "jhu-cs",
+      "institution_id": "ipeds:162928",
+      "department": "Computer Science",
+      "program": "PhD in Computer Science",
+      "override": {
+        "start_urls": [
+          "https://www.cs.jhu.edu/academic-programs/graduate-studies/phd-program/phd-admissions-faqs",
+          "https://www.cs.jhu.edu/"
+        ],
+        "scope": [
+          {
+            "prefix": "https://www.cs.jhu.edu/",
+            "purpose": "department"
+          }
+        ],
+        "approved": "S0-06 manual review 2026-12-07"
+      }
+    },
+    {
+      "id": "iastate-cs",
+      "institution_id": "ipeds:153603",
+      "department": "Computer Science",
+      "program": "PhD in Computer Science",
+      "override": {
+        "start_urls": [
+          "https://www.cs.iastate.edu/graduate-studies/phd-application-requirements",
+          "https://www.cs.iastate.edu/"
+        ],
+        "scope": [
+          {
+            "prefix": "https://www.cs.iastate.edu/",
+            "purpose": "department"
+          }
+        ],
+        "approved": "S0-06 manual review 2026-12-07"
+      }
+    },
+    {
+      "id": "rochester-cs",
+      "institution_id": "ipeds:195030",
+      "department": "Computer Science",
+      "program": "PhD in Computer Science",
+      "override": {
+        "start_urls": [
+          "https://cs.rochester.edu/graduate/how-to-apply.html",
+          "https://cs.rochester.edu/"
+        ],
+        "scope": [
+          {
+            "prefix": "https://cs.rochester.edu/",
+            "purpose": "department"
+          }
+        ],
+        "approved": "S0-06 manual review 2026-12-07"
+      }
+    }
+  ]
+}

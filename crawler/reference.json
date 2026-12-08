@@ -1,0 +1,6 @@
+{
+  "https://future.utsa.edu/programs/doctoral/computer-science/": [
+    {"kind": "program", "subject": "phd", "field": "deadline", "value": "2027-02-01"},
+    {"kind": "program", "subject": "phd", "field": "stipend_usd", "value": "24000"}
+  ]
+}

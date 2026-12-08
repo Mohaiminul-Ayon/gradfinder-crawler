@@ -1,0 +1,24 @@
+{
+  "approved": "Official CS department homepages, checked reachable 2026-12-08; added as extra start pages inside each university's own domain",
+  "pages": {
+    "ipeds:166683": "https://www.eecs.mit.edu/",
+    "ipeds:145637": "https://siebelschool.illinois.edu/",
+    "ipeds:211440": "https://csd.cmu.edu/",
+    "ipeds:139755": "https://www.cc.gatech.edu/",
+    "ipeds:123961": "https://www.cs.usc.edu/",
+    "ipeds:236948": "https://www.cs.washington.edu/",
+    "ipeds:243744": "https://www.cs.stanford.edu/",
+    "ipeds:444130": "https://www.nu.edu/college/business-engineering-technology/",
+    "ipeds:163286": "https://www.cs.umd.edu/",
+    "ipeds:110680": "https://cse.ucsd.edu/",
+    "ipeds:243780": "https://www.cs.purdue.edu/",
+    "ipeds:186131": "https://www.cs.princeton.edu/",
+    "ipeds:110635": "https://eecs.berkeley.edu/",
+    "ipeds:167358": "https://www.khoury.northeastern.edu/",
+    "ipeds:199193": "https://csc.ncsu.edu/",
+    "ipeds:190415": "https://www.cs.cornell.edu/",
+    "ipeds:240444": "https://www.cs.wisc.edu/",
+    "ipeds:228778": "https://www.cs.utexas.edu/",
+    "ipeds:190150": "https://www.cs.columbia.edu/"
+  }
+}

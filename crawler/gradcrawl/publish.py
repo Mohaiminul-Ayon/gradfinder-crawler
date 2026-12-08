@@ -1,0 +1,204 @@
+"""Publish the public snapshot the student site reads: verified claims only (E1-08/E1-09 data side).
+
+    uv run python -m gradcrawl.publish --out ../site/data/snapshot.json
+
+Per program, degree and intake the status follows the January rule (CR-01):
+  open           a verified final deadline (international or all applicants) that hasn't passed
+  closed         that deadline has passed everywhere on Earth (date-only deadlines stay open through the day)
+  not_announced  the program's pages were checked recently but publish no date for that intake
+  unknown        pages failing or never checked, or conflicting dates: never shown to students as a date
+A date is never carried from one intake to the next. Nothing private goes out: only public page facts,
+their quotes, source URLs and check times; the snapshot is validated before it is written.
+"""
+
+import argparse
+import json
+import sys
+from collections import defaultdict
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+from gradcrawl.manifest import DEFAULT_DB, connect
+from gradcrawl.verify import cs_pages
+
+SCHEMA_VERSION = 1
+STALE_AFTER = timedelta(hours=48)
+RECENT = timedelta(days=7)
+FUNDING_FIELDS = ("funding", "stipend_usd", "funding_years", "tuition_waiver", "tuition_usd", "application_fee_usd")
+REQUIREMENT_FIELDS = ("english_min", "gre", "documents", "letters")
+APPLY_PAGES = 4
+
+
+def intakes(today: date) -> list[str]:
+    """The fall cycles students are acting on: from July, next fall and the one after."""
+    y = today.year + 1 if today.month >= 7 else today.year
+    return [f"Fall {y}", f"Fall {y + 1}"]
+
+
+def is_closed(deadline: str, now: datetime) -> bool:
+    """Closed once the date has ended everywhere (UTC-12), so a date-only deadline stays open all day."""
+    end = datetime.combine(date.fromisoformat(deadline) + timedelta(days=1), datetime.min.time(), timezone.utc)
+    return now >= end + timedelta(hours=12)
+
+
+def parse_ts(s: str | None) -> datetime | None:
+    return datetime.fromisoformat(s) if s else None
+
+
+def evidence(c) -> dict:
+    return {"value": c["value"], "quote": c["quote"], "source": c["url"], "verified_at": c["verified_at"],
+            "reviewed": bool(c["reviewer"])}  # a reviewer's name is not public
+
+
+def build(conn, now: datetime | None = None) -> dict:
+    now = now or datetime.now(timezone.utc)
+    cycles = intakes(now.date())
+    claims = defaultdict(list)
+    for c in conn.execute("select * from claims where status in ('verified', 'conflict') order by id"):
+        claims[c["program_id"]].append(c)
+    checks = {r["program_id"]: r for r in conn.execute(
+        "select program_id, max(last_success) as last_success, sum(coalesce(fail_count, 0) > 0) as failing,"
+        " count(*) as pages from pages group by program_id")}
+    apply_pages = defaultdict(list)  # official CS admissions pages that answer "how do I apply?"
+    on_cs_page = cs_pages(conn)
+    for r in conn.execute("select program_id, url, title from pages where tags like '%admissions%'"
+                          " and last_success is not null order by (tags like '%phd%') desc, depth, url"):
+        if len(apply_pages[r["program_id"]]) < APPLY_PAGES and on_cs_page(r["program_id"], r["url"], r["title"]):
+            apply_pages[r["program_id"]].append({"url": r["url"], "title": r["title"]})
+    programs = []
+    for p in conn.execute("select p.*, i.name as institution, i.city, i.state, i.start_url as homepage"
+                          " from programs p join institutions i on i.id = p.institution_id order by i.name"):
+        chk = checks.get(p["id"])
+        last = parse_ts(chk["last_success"]) if chk else None
+        recently_checked = bool(last and now - last <= RECENT)
+        entry = {"id": p["id"], "institution": p["institution"], "city": p["city"], "state": p["state"],
+                 "department": p["department"], "homepage": p["homepage"],
+                 "degrees": json.loads(p["degrees"] or '["phd"]'), "last_checked": chk["last_success"] if chk else None,
+                 "stale": not last or now - last > STALE_AFTER, "apply_pages": apply_pages[p["id"]], "offers": {}}
+        for degree in entry["degrees"]:
+            mine = [c for c in claims[p["id"]] if c["kind"] == "program" and c["subject"] == degree]
+            offer = {"intakes": {}, "funding": {}, "requirements": {}}
+            usual = None  # the program's usual Fall deadline when its pages give a date without a year
+            for c in mine:
+                d = json.loads(c["detail"] or "{}")
+                if (c["field"] == "deadline" and c["status"] == "verified" and d.get("recurring")
+                        and c["intake"].startswith("Fall") and d.get("applicant", "all") in ("international", "all")
+                        and (usual is None or d.get("deadline_type", "final") == "final")):
+                    usual = {"month_day": c["value"][5:], "type": d.get("deadline_type", "final"), "evidence": evidence(c)}
+            for cycle in cycles:
+                dl = [c for c in mine if c["field"] == "deadline" and c["intake"] == cycle
+                      and not json.loads(c["detail"] or "{}").get("recurring")]
+                usable = [c for c in dl if json.loads(c["detail"] or "{}").get("applicant", "all") in ("international", "all")]
+                if any(c["status"] == "conflict" for c in usable):
+                    offer["intakes"][cycle] = {"status": "unknown", "why": "conflicting dates"}
+                    continue
+                final = [c for c in usable if json.loads(c["detail"] or "{}").get("deadline_type", "final") == "final"]
+                if final:
+                    c = max(final, key=lambda c: c["value"])  # latest final date if several (e.g. intl vs all)
+                    d = json.loads(c["detail"] or "{}")
+                    offer["intakes"][cycle] = {
+                        "status": "closed" if is_closed(c["value"], now) else "open",
+                        "deadline": c["value"], "time": d.get("time"), "timezone": d.get("timezone"),
+                        "applicant": d.get("applicant", "all"), "evidence": evidence(c),
+                        "other_deadlines": [{"type": json.loads(o["detail"] or "{}").get("deadline_type"), **evidence(o)}
+                                            for o in usable if o is not c and o["status"] == "verified"],
+                    }
+                elif recently_checked:
+                    offer["intakes"][cycle] = {"status": "not_announced", "checked": chk["last_success"]}
+                else:
+                    offer["intakes"][cycle] = {"status": "unknown", "why": "pages not checked recently"}
+                if usual and offer["intakes"][cycle]["status"] in ("not_announced", "unknown"):
+                    offer["intakes"][cycle]["usual"] = usual
+            for f in FUNDING_FIELDS:
+                got = [c for c in mine if c["field"] == f and c["status"] == "verified"]
+                if got:
+                    offer["funding"][f] = {**evidence(got[-1]), "basis": json.loads(got[-1]["detail"] or "{}").get("basis")}
+            for f in REQUIREMENT_FIELDS:
+                got = [c for c in mine if c["field"] == f and c["status"] == "verified"]
+                if got:
+                    offer["requirements"][f] = evidence(got[-1])
+            f = offer["funding"]
+            offer["fully_funded"] = bool(
+                f.get("funding", {}).get("value") == "full"
+                or (f.get("tuition_waiver", {}).get("value") == "yes" and "stipend_usd" in f))
+            entry["offers"][degree] = offer
+        programs.append(entry)
+
+    professors = defaultdict(lambda: {"fields": {}})
+    for c in conn.execute("select * from claims where status = 'verified' and kind = 'professor' order by id"):
+        key = (c["program_id"], c["subject"])
+        professors[key].update(program_id=c["program_id"], name=c["subject"], source=c["url"])
+        professors[key]["fields"][c["field"]] = evidence(c)
+
+    sources = {s["id"]: s for s in conn.execute("select id, name, org from scholarship_sources")}
+    scholarships = defaultdict(lambda: {"fields": {}})
+    for c in conn.execute("select * from claims where status = 'verified' and kind = 'scholarship' order by id"):
+        key = (c["program_id"], c["subject"])
+        src = sources.get(c["program_id"])
+        scholarships[key].update(id=f"{c['program_id']}:{c['subject']}", name=c["subject"], source=c["url"],
+                                 org=src["org"] if src else None, program_id=None if src else c["program_id"])
+        scholarships[key]["fields"][c["field"]] = evidence(c)
+
+    snapshot = {
+        "schema": SCHEMA_VERSION, "generated_at": now.isoformat(timespec="seconds"), "intakes": cycles,
+        "country": "US", "department": "Computer Science",
+        "programs": programs, "professors": list(professors.values()), "scholarships": list(scholarships.values()),
+        "coverage": {
+            "departments": len(programs),
+            "open": sum(any(i.get("status") == "open" for o in p["offers"].values() for i in o["intakes"].values())
+                        for p in programs),
+            "professors": len(professors), "scholarships": len(scholarships),
+        },
+    }
+    validate(snapshot)
+    return snapshot
+
+
+PRIVATE_KEYS = {"text", "content_hash", "etag", "fail_count", "reason", "review", "profile", "password", "token"}
+
+
+def validate(s: dict) -> None:
+    """Shape and privacy gate: the snapshot is public, so anything unexpected stops publication."""
+    for k in ("schema", "generated_at", "intakes", "programs", "professors", "scholarships", "coverage"):
+        if k not in s:
+            raise ValueError(f"snapshot missing {k}")
+
+    def walk(x, path="$"):
+        if isinstance(x, dict):
+            for k, v in x.items():
+                if k in PRIVATE_KEYS:
+                    raise ValueError(f"private field {path}.{k} in snapshot")
+                walk(v, f"{path}.{k}")
+        elif isinstance(x, list):
+            for i, v in enumerate(x):
+                walk(v, f"{path}[{i}]")
+
+    walk(s)
+    for p in s["programs"]:
+        for degree, offer in p["offers"].items():
+            for cycle, st in offer["intakes"].items():
+                if st["status"] not in ("open", "closed", "not_announced", "unknown"):
+                    raise ValueError(f"{p['id']} {degree} {cycle}: bad status")
+                if st["status"] in ("open", "closed") and not (st.get("evidence", {}).get("quote") and st.get("deadline")):
+                    raise ValueError(f"{p['id']} {degree} {cycle}: date without evidence")
+                if st.get("deadline") and cycle not in s["intakes"]:
+                    raise ValueError(f"{p['id']}: deadline for an intake outside the feed")
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description="Publish the public snapshot")
+    ap.add_argument("--db", default=str(DEFAULT_DB))
+    ap.add_argument("--out", default=str(Path(__file__).resolve().parents[2] / "site" / "data" / "snapshot.json"))
+    args = ap.parse_args(argv)
+    snap = build(connect(args.db))
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_suffix(".tmp")
+    tmp.write_text(json.dumps(snap, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.replace(out)  # the site never sees a half-written file; on failure the last good snapshot stays
+    print(json.dumps(snap["coverage"]))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

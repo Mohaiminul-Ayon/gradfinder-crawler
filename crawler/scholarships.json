@@ -1,0 +1,23 @@
+{
+  "approved": "Founder MVP scope v2, 2026-12-08. Each page checked live (HTTP 200, robots.txt allows) on 2026-12-08.",
+  "sources": [
+    {"id": "sch-fulbright", "name": "Fulbright Foreign Student Program", "org": "U.S. Department of State",
+     "start_urls": ["https://foreign.fulbrightonline.org/"],
+     "scope": [{"prefix": "https://foreign.fulbrightonline.org/", "purpose": "scholarship"}]},
+    {"id": "sch-peo-ips", "name": "P.E.O. International Peace Scholarship", "org": "P.E.O. International",
+     "start_urls": ["https://www.peointernational.org/educational-support/international-peace-scholarship-fund/"],
+     "scope": [{"prefix": "https://www.peointernational.org/educational-support/", "purpose": "scholarship"}]},
+    {"id": "sch-google-phd", "name": "Google PhD Fellowship", "org": "Google Research",
+     "start_urls": ["https://research.google/programs-and-events/phd-fellowship/"],
+     "scope": [{"prefix": "https://research.google/programs-and-events/phd-fellowship/", "purpose": "scholarship"}]},
+    {"id": "sch-nvidia", "name": "NVIDIA Graduate Fellowship", "org": "NVIDIA Research",
+     "start_urls": ["https://research.nvidia.com/graduate-fellowships"],
+     "scope": [{"prefix": "https://research.nvidia.com/graduate-fellowships", "purpose": "scholarship"}]},
+    {"id": "sch-knight-hennessy", "name": "Knight-Hennessy Scholars", "org": "Stanford University",
+     "start_urls": ["https://knight-hennessy.stanford.edu/"],
+     "scope": [{"prefix": "https://knight-hennessy.stanford.edu/", "purpose": "scholarship"}]},
+    {"id": "sch-nsf-grfp", "name": "NSF Graduate Research Fellowship Program", "org": "U.S. National Science Foundation",
+     "start_urls": ["https://www.nsf.gov/funding/initiatives/grfp"],
+     "scope": [{"prefix": "https://www.nsf.gov/funding/initiatives/grfp", "purpose": "scholarship"}]}
+  ]
+}

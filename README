@@ -1,0 +1,14 @@
+GradFinder crawler
+
+Finds official US Computer Science graduate admissions, funding and faculty pages, rechecks them daily,
+extracts facts with Gemini, verifies every fact against a verbatim quote on the page, and publishes a
+snapshot. The crawled data is not kept here: the daily workflow reads and writes it in a private data
+repository.
+
+  cd crawler && uv run pytest              # tests
+  uv run python -m gradcrawl.next --count 1 # add one university end to end (needs a manifest)
+
+Workflow setup (repository settings):
+  secret   GEMINI_API_KEY    Gemini API key (extraction is skipped without it)
+  secret   DATA_REPO_TOKEN   fine-grained token with Contents read/write on the data repository only
+  variable DATA_REPO         owner/name of the private data repository

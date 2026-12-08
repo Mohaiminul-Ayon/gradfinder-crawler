@@ -1,0 +1,114 @@
+name: Pipeline
+
+# Daily: refresh every known page, extract changed pages with Gemini, add the next universities one at a time
+# (most CS PhD graduates first), verify, publish. Weekly (Sunday) or on demand: rediscover pages first.
+# This repository is public so Actions minutes are free; the data is not. manifest.db and the published site
+# are read from and written to the private data repository (vars.DATA_REPO, branch pipeline-data) with
+# secrets.DATA_REPO_TOKEN, and never uploaded here: no artifacts, and logs only show counts and public URLs.
+on:
+  schedule:
+    - cron: "30 0 * * *" # daily, 06:30 Bangladesh time
+    - cron: "0 20 * * 0" # weekly rediscovery, Monday 02:00 Bangladesh time
+  workflow_dispatch:
+    inputs:
+      discover:
+        description: Rediscover pages before refreshing
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pipeline
+  cancel-in-progress: false
+
+jobs:
+  pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    env:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      GEMINI_MODEL: ${{ vars.GEMINI_MODEL }}
+      GEMINI_DAILY_CALLS: ${{ vars.GEMINI_DAILY_CALLS || '200' }}
+      CRAWLER_USER_AGENT: ${{ vars.CRAWLER_USER_AGENT }}
+      DATA_REPO: ${{ vars.DATA_REPO }}
+      DB: data/manifest.db
+    defaults:
+      run:
+        working-directory: crawler
+    steps:
+      - name: Check setup
+        working-directory: .
+        env:
+          HAS_TOKEN: ${{ secrets.DATA_REPO_TOKEN != '' }}
+        run: |
+          [ -n "$DATA_REPO" ] || { echo "::error::Set the DATA_REPO repository variable (owner/name of the private data repo)."; exit 1; }
+          [ "$HAS_TOKEN" = "true" ] || { echo "::error::Set the DATA_REPO_TOKEN secret."; exit 1; }
+
+      - uses: actions/checkout@v5
+
+      - name: Get state from the private data repository
+        uses: actions/checkout@v5
+        with:
+          repository: ${{ vars.DATA_REPO }}
+          ref: pipeline-data
+          token: ${{ secrets.DATA_REPO_TOKEN }}
+          path: data-repo
+
+      - name: Get the site code from the private data repository
+        uses: actions/checkout@v5
+        with:
+          repository: ${{ vars.DATA_REPO }}
+          ref: rewrite/v1
+          token: ${{ secrets.DATA_REPO_TOKEN }}
+          path: app
+          sparse-checkout: site
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: Restore state
+        run: |
+          mkdir -p data ../app/site/data
+          cp ../data-repo/manifest.db "$DB"
+          # keep the last good snapshot if this run fails before publishing
+          cp ../data-repo/site/data/snapshot.json ../app/site/data/ 2>/dev/null || true
+
+      - name: Discover pages
+        if: github.event.schedule == '0 20 * * 0' || inputs.discover
+        run: uv run --frozen scrapy crawl discover -a db="$DB" -s CLOSESPIDER_TIMEOUT=9000 -s LOG_LEVEL=WARNING
+
+      - name: Refresh pages
+        run: uv run --frozen scrapy crawl refresh -a db="$DB" -s CLOSESPIDER_TIMEOUT=5400 -s LOG_LEVEL=WARNING
+
+      - name: Extract changed pages
+        if: env.GEMINI_API_KEY != ''
+        run: uv run --frozen python -m gradcrawl.extract --db "$DB" run  # prints counts only; claims stay in the private data repo
+
+      - name: Add the next universities, one at a time
+        timeout-minutes: 180
+        continue-on-error: true # a stuck university must not cost the day's publish
+        run: uv run --frozen python -m gradcrawl.next --db "$DB" --count "${{ vars.NEXT_UNIVERSITIES || '8' }}"
+
+      - name: Verify claims
+        run: uv run --frozen python -m gradcrawl.verify --db "$DB" run
+
+      - name: Publish snapshot
+        run: uv run --frozen python -m gradcrawl.publish --db "$DB" --out ../app/site/data/snapshot.json
+
+      - name: Save state and site to the private data repository
+        if: always() && hashFiles('crawler/data/manifest.db') != ''
+        env:
+          TOKEN: ${{ secrets.DATA_REPO_TOKEN }}
+        run: |
+          out="$RUNNER_TEMP/pipeline-data"
+          mkdir -p "$out"
+          cp "$DB" "$out/manifest.db"
+          cp -r ../app/site "$out/site"
+          cd "$out"
+          git init -q -b pipeline-data
+          git add -A
+          git -c user.name="gradfinder-pipeline" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -qm "pipeline run ${GITHUB_RUN_ID}: $(date -u +%FT%TZ)"
+          # one commit, replaced each run, so the database never piles up in history
+          git push -q -f "https://x-access-token:${TOKEN}@github.com/${DATA_REPO}.git" pipeline-data

@@ -1,0 +1,367 @@
+"""E1-01 seed manifest: import the IPEDS directory into SQLite, then apply the beta cohort.
+
+    uv run python -m gradcrawl.manifest --directory data/hd2024.csv --cohort cohort.json
+
+Institutions come from the IPEDS "Directory information" (HD) file. The cohort config picks the
+programs to crawl; an approved override replaces the institution homepage as that program's start.
+"""
+
+import argparse
+import csv
+import json
+import sqlite3
+import sys
+from dataclasses import asdict, dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from gradcrawl.scope import Seeds, normalize
+
+CRAWLER_DIR = Path(__file__).resolve().parents[1]
+DEFAULT_DB = CRAWLER_DIR / "data" / "manifest.db"
+COHORT_SIZE = 5
+
+SCHEMA = """
+create table if not exists institutions (
+  id text primary key,                      -- 'ipeds:<UNITID>', stable across name changes
+  name text not null,
+  country text not null,
+  start_url text not null,
+  source text not null,
+  grad_relevance text not null check (grad_relevance in ('yes', 'no', 'unknown')),
+  city text,
+  state text,
+  updated_at text not null
+);
+create table if not exists programs (
+  id text primary key,
+  institution_id text not null references institutions(id),
+  department text not null,
+  program text not null,
+  start_urls text not null,                 -- JSON array
+  scope text not null,                      -- JSON array of {prefix, purpose}
+  override integer not null,
+  source text not null
+);
+create table if not exists scholarship_sources (  -- approved official pages of external awards
+  id text primary key,
+  name text not null,
+  org text not null,
+  start_urls text not null,                  -- JSON array
+  scope text not null,                       -- JSON array of {prefix, purpose: "scholarship"}
+  source text not null
+);
+create table if not exists pages (           -- E1-03: discovered official pages
+  program_id text not null,
+  url text not null,
+  tags text not null,                        -- comma-separated
+  title text,
+  via text,                                  -- seed | sitemap | link
+  parent text,                               -- page that linked here (lineage)
+  depth integer,
+  first_seen text not null,
+  last_seen text not null,
+  primary key (program_id, url)
+);
+create table if not exists extract_queue (   -- E1-04: changed page content waiting for extraction
+  url text not null,
+  content_hash text not null,
+  program_id text not null,
+  queued_at text not null,
+  done_at text,
+  primary key (url, content_hash)            -- same content is extracted once
+);
+create table if not exists claims (          -- E1-05/E1-06: extracted facts and their verification
+  id integer primary key,
+  program_id text not null,
+  url text not null,
+  content_hash text not null,
+  kind text not null,                        -- program | professor | scholarship
+  subject text not null,                     -- phd / ms, professor name, or award name
+  field text not null,
+  value text not null,                       -- standardized
+  value_raw text not null,                   -- as extracted
+  intake text,
+  quote text,
+  status text not null,                      -- pending | verified | rejected | unsupported
+  reason text,
+  source text not null,                      -- gemini | manual
+  created_at text not null,
+  verified_at text
+);
+create table if not exists runs (            -- E1-04.10: audit of every refresh/discovery run
+  id integer primary key,
+  kind text not null,
+  started_at text not null,
+  finished_at text,
+  reason text,
+  unchanged integer default 0,
+  changed integer default 0,
+  failed integer default 0
+);
+create table if not exists review (          -- E1-02.02: sources an operator must look at
+  program_id text not null,
+  url text not null,
+  reason text not null,
+  parent text,
+  first_seen text not null,
+  last_seen text not null,
+  primary key (program_id, url, reason)
+);
+"""
+
+
+@dataclass
+class Report:
+    source: str
+    total: int = 0
+    inserted: int = 0
+    updated: int = 0
+    unchanged: int = 0
+    excluded: list[dict] = field(default_factory=list)
+    rejected: list[dict] = field(default_factory=list)
+
+    @property
+    def accepted(self) -> int:
+        return self.inserted + self.updated + self.unchanged
+
+    def reconciles(self) -> bool:
+        return self.total == self.accepted + len(self.excluded) + len(self.rejected)
+
+    def as_dict(self) -> dict:
+        return {**asdict(self), "accepted": self.accepted, "reconciles": self.reconciles()}
+
+
+def connect(db: str | Path) -> sqlite3.Connection:
+    Path(db).parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(db)
+    conn.row_factory = sqlite3.Row
+    conn.execute("pragma foreign_keys = on")
+    conn.executescript(SCHEMA)
+    _add_columns(conn, "pages", PAGE_FETCH_COLUMNS)
+    _add_columns(conn, "claims", {"detail": "text", "reviewer": "text", "reviewed_at": "text"})
+    _add_columns(conn, "programs", {"degrees": "text", "phd_awards": "integer"})  # degrees: JSON list; awards: IPEDS
+    return conn
+
+
+# Fetch state per page (E1-04), added to databases created before these columns existed.
+PAGE_FETCH_COLUMNS = {
+    "etag": "text", "last_modified": "text", "content_hash": "text", "text": "text",
+    "last_success": "text", "last_attempt": "text", "fail_count": "integer default 0", "changed_at": "text",
+}
+
+
+def _add_columns(conn: sqlite3.Connection, table: str, columns: dict[str, str]) -> None:
+    have = {r["name"] for r in conn.execute(f"pragma table_info({table})")}
+    for name, decl in columns.items():
+        if name not in have:
+            conn.execute(f"alter table {table} add column {name} {decl}")
+    conn.commit()
+
+
+def public_url(raw: str) -> str:
+    """Directory web address as a normalized HTTPS URL. Raises ValueError for rejects."""
+    raw = raw.strip()
+    if not raw:
+        raise ValueError("missing web address")
+    if "://" not in raw:
+        raw = "https://" + raw  # IPEDS lists most addresses without a scheme
+    url = normalize(raw)
+    p = urlsplit(url)
+    if p.scheme != "https":
+        raise ValueError(f"not HTTPS: {raw}")
+    host = p.hostname or ""
+    if " " in url or "." not in host or host.startswith(".") or host.endswith("."):
+        raise ValueError(f"malformed web address: {raw}")
+    return url
+
+
+def grad_relevance(hloffer: str | None) -> str:
+    """IPEDS HLOFFER (highest level offered): 7+ is master's or above. Missing stays unknown."""
+    try:
+        level = int((hloffer or "").strip())
+    except ValueError:
+        return "unknown"
+    if level < 0:  # -3 = not available
+        return "unknown"
+    return "yes" if level >= 7 else "no"
+
+
+def read_directory(path: str | Path) -> list[dict]:
+    data = Path(path).read_bytes()
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = data.decode("cp1252")  # older IPEDS releases are Windows-1252
+    return list(csv.DictReader(text.splitlines()))
+
+
+def import_directory(conn: sqlite3.Connection, rows: list[dict], source: str) -> Report:
+    report = Report(source=source, total=len(rows))
+    seen: set[str] = set()
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    with conn:
+        for n, row in enumerate(rows, start=2):  # row 1 is the header
+            row = {k.strip().upper(): (v or "").strip() for k, v in row.items() if k}
+            unitid, name = row.get("UNITID", ""), row.get("INSTNM", "")
+            if not unitid.isdigit() or not name:
+                report.rejected.append({"row": n, "reason": "missing UNITID or INSTNM"})
+                continue
+            try:
+                url = public_url(row.get("WEBADDR", ""))
+            except ValueError as e:
+                report.rejected.append({"row": n, "id": f"ipeds:{unitid}", "reason": str(e)})
+                continue
+            iid = f"ipeds:{unitid}"
+            if iid in seen:
+                report.excluded.append({"row": n, "id": iid, "reason": "duplicate UNITID in input"})
+                continue
+            seen.add(iid)
+            relevance = grad_relevance(row.get("HLOFFER"))
+            if relevance == "no":
+                report.excluded.append({"row": n, "id": iid, "reason": "no graduate programs (HLOFFER < 7)"})
+                continue
+            new = (name, "US", url, source, relevance, row.get("CITY") or None, row.get("STABBR") or None)
+            old = conn.execute(
+                "select name, country, start_url, source, grad_relevance, city, state from institutions where id = ?",
+                (iid,),
+            ).fetchone()
+            if old is None:
+                report.inserted += 1
+            elif tuple(old) == new:
+                report.unchanged += 1
+                continue
+            else:
+                report.updated += 1
+            conn.execute(
+                "insert into institutions (id, name, country, start_url, source, grad_relevance, city, state, updated_at)"
+                " values (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+                " on conflict(id) do update set name = excluded.name, country = excluded.country,"
+                " start_url = excluded.start_url, source = excluded.source, grad_relevance = excluded.grad_relevance,"
+                " city = excluded.city, state = excluded.state, updated_at = excluded.updated_at",
+                (iid, *new, now),
+            )
+    return report
+
+
+def apply_cohort(conn: sqlite3.Connection, cohort: dict, exact_size: int | None = COHORT_SIZE) -> Seeds:
+    """Validate programs against imported institutions and store them. The hand-picked beta cohort must be
+    exactly COHORT_SIZE; the generated all-US list (gradcrawl.departments) passes exact_size=None."""
+    programs = cohort.get("programs") or []
+    institutions = {p.get("institution_id") for p in programs}
+    if exact_size is not None and (len(programs) != exact_size or len(institutions) != exact_size):
+        raise ValueError(f"cohort must list exactly {exact_size} programs at {exact_size} distinct institutions")
+    if len(institutions) != len(programs):
+        raise ValueError("each institution may appear once")
+    depts = []
+    for p in programs:
+        inst = conn.execute("select * from institutions where id = ?", (p.get("institution_id"),)).fetchone()
+        if inst is None:
+            raise ValueError(f"program {p.get('id')}: institution {p.get('institution_id')} not imported")
+        override = p.get("override")
+        if override and not override.get("approved"):
+            raise ValueError(f"program {p.get('id')}: override needs an 'approved' note")
+        depts.append({
+            "id": p.get("id"),
+            "institution": inst["name"],
+            "department": p.get("department"),
+            "country": inst["country"],
+            "program": p.get("program"),
+            # a known department homepage is crawled first; it must sit inside the university's domain (Seeds checks)
+            "start_urls": list(override["start_urls"]) if override
+            else [u for u in (p.get("department_page"), inst["start_url"]) if u],
+            "scope": list(override["scope"]) if override else [{"prefix": inst["start_url"], "purpose": "institution"}],
+            "source": override["approved"] if override else inst["source"],
+            "institution_id": inst["id"],
+            "override": bool(override),
+            "degrees": list(p.get("degrees") or ["phd"]),
+            "phd_awards": p.get("phd_awards"),
+        })
+    seeds = Seeds(depts)  # same checks the spider relies on: required fields, HTTPS, start inside scope
+    with conn:
+        conn.execute("delete from programs")
+        conn.executemany(
+            "insert into programs (id, institution_id, department, program, start_urls, scope, override, source, degrees,"
+            " phd_awards) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [
+                (d["id"], d["institution_id"], d["department"], d["program"],
+                 json.dumps(d["start_urls"]), json.dumps(d["scope"]), int(d["override"]), d["source"],
+                 json.dumps(d["degrees"]), d.get("phd_awards"))
+                for d in seeds.depts
+            ],
+        )
+    return seeds
+
+
+def apply_scholarships(conn: sqlite3.Connection, data: dict) -> Seeds:
+    """Store the approved external scholarship sources (scholarships.json); validated like programs."""
+    approved = data.get("approved")
+    if not approved:
+        raise ValueError("scholarship sources need an 'approved' note")
+    depts = []
+    for s in data.get("sources") or []:
+        if any(e.get("purpose") != "scholarship" for e in s.get("scope") or []):
+            raise ValueError(f"scholarship {s.get('id')}: scope purpose must be 'scholarship'")
+        depts.append({"id": s.get("id"), "institution": s.get("org"), "department": "Scholarship", "country": "US",
+                      "program": s.get("name"), "start_urls": s.get("start_urls"), "scope": s.get("scope"),
+                      "source": approved, "kind": "scholarship"})
+    seeds = Seeds(depts)
+    with conn:
+        conn.execute("delete from scholarship_sources")
+        conn.executemany(
+            "insert into scholarship_sources (id, name, org, start_urls, scope, source) values (?, ?, ?, ?, ?, ?)",
+            [(d["id"], d["program"], d["institution"], json.dumps(d["start_urls"]), json.dumps(d["scope"]), d["source"])
+             for d in seeds.depts])
+    return seeds
+
+
+def load_seeds(db: str | Path, only: set[str] | None = None) -> Seeds:
+    """All programs and scholarship sources, or only the ids in `only` (one university at a time)."""
+    if not Path(db).exists():
+        raise FileNotFoundError(f"{db} not found; run: uv run python -m gradcrawl.manifest --directory <HD.csv>")
+    conn = connect(db)
+    rows = conn.execute(
+        "select p.*, i.name as institution, i.country from programs p join institutions i on i.id = p.institution_id"
+        " order by p.rowid"
+    ).fetchall()
+    sources = conn.execute("select * from scholarship_sources order by rowid").fetchall()
+    conn.close()
+    if only is not None:
+        rows, sources = [r for r in rows if r["id"] in only], [s for s in sources if s["id"] in only]
+    if not rows and not sources:
+        raise ValueError(f"{db} has no programs; apply a cohort first")
+    depts = [{**dict(r), "kind": "program", "start_urls": json.loads(r["start_urls"]), "scope": json.loads(r["scope"])}
+             for r in rows]
+    depts += [{"id": s["id"], "institution": s["org"], "department": "Scholarship", "country": "US",
+               "program": s["name"], "start_urls": json.loads(s["start_urls"]), "scope": json.loads(s["scope"]),
+               "source": s["source"], "kind": "scholarship"} for s in sources]
+    return Seeds(depts)
+
+
+def main(argv: list[str] | None = None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--directory", required=True, help="IPEDS HD CSV")
+    ap.add_argument("--cohort", default=str(CRAWLER_DIR / "cohort.json"))
+    ap.add_argument("--db", default=str(DEFAULT_DB))
+    args = ap.parse_args(argv)
+    conn = connect(args.db)
+    report = import_directory(conn, read_directory(args.directory), source=f"IPEDS {Path(args.directory).name}")
+    out = report.as_dict()
+    scholarships = CRAWLER_DIR / "scholarships.json"
+    if scholarships.exists():
+        out["scholarship_sources"] = len(apply_scholarships(conn, json.loads(scholarships.read_text(encoding="utf-8"))).depts)
+    try:
+        seeds = apply_cohort(conn, json.loads(Path(args.cohort).read_text(encoding="utf-8")))
+        out["cohort"] = [{"id": d["id"], "institution": d["institution"], "override": d["override"]} for d in seeds.depts]
+    except ValueError as e:
+        out["cohort_error"] = str(e)
+    Path(args.db).with_name("import-report.json").write_text(json.dumps(out, indent=2), encoding="utf-8")
+    summary = {k: out[k] for k in ("total", "accepted", "inserted", "updated", "unchanged", "reconciles")}
+    print(json.dumps({**summary, "excluded": len(report.excluded), "rejected": len(report.rejected),
+                      **{k: out[k] for k in ("cohort", "cohort_error") if k in out}}, indent=2))
+    return 0 if report.reconciles() and "cohort_error" not in out else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
