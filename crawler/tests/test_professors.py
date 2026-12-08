@@ -23,6 +23,9 @@ def test_classify_links():
     ])
     assert ("https://cs.x.edu/people/ada", "Ada Lovelace", "name") in got
     assert {k for _, _, k in got} == {"name", "linkedin", "scholar", "website"} and len(got) == 4
+    assert links.classify("https://lcsr.x.edu/", "Laboratory for Computational Sensing and Robotics") is None  # institute
+    assert links.classify("https://x.edu/news", "Langmead Lab team recognized with Best Paper Award") is None  # headline
+    assert links.classify("https://x.edu/lab", "Langmead Lab") == "website"
 
 
 def make_db(tmp_path):
