@@ -174,3 +174,17 @@ def test_run_recorded(tmp_path):
 def test_refresh_needs_manifest(tmp_path):
     with pytest.raises(FileNotFoundError):
         RefreshSpider(db=str(tmp_path / "none.db"))
+
+
+def test_faculty_page_links_are_kept(tmp_path):
+    db = make_db(tmp_path)
+    conn = connect(db)
+    with conn:
+        conn.execute("update pages set tags = 'faculty'")
+    conn.close()
+    body = ('<html><body><main><p>Faculty</p><a href="/people/ada">Ada Lovelace</a>'
+            '<a href="https://www.linkedin.com/in/ada/">LinkedIn</a><a href="/news/">News</a></main></body></html>')
+    fetch(RefreshSpider(db=str(db)), body)
+    conn = connect(db)
+    got = {(r["href"], r["kind"]) for r in conn.execute("select href, kind from page_links")}
+    assert got == {("https://cs.x.edu/people/ada", "name"), ("https://www.linkedin.com/in/ada/", "linkedin")}

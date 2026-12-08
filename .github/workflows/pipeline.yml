@@ -112,6 +112,13 @@ jobs:
       - name: Verify claims
         run: uv run --frozen python -m gradcrawl.verify --db "$DB" run
 
+      - name: Recent papers for professors (OpenAlex)
+        if: env.MODE == 'daily'
+        continue-on-error: true # papers are extra; a lookup problem must not stop publishing
+        env:
+          OPENALEX_API_KEY: ${{ secrets.OPENALEX_API_KEY }} # optional: own daily budget instead of a shared one
+        run: uv run --frozen python -m gradcrawl.papers --db "$DB" --limit 1500
+
       - name: Publish snapshot
         run: uv run --frozen python -m gradcrawl.publish --db "$DB" --out ../app/site/data/snapshot.json
 
