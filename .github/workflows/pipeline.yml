@@ -23,6 +23,10 @@ on:
         description: Rediscover pages before refreshing
         type: boolean
         default: false
+      reread_scholarships:
+        description: Read every scholarship page again (after new scholarship fields)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -90,6 +94,10 @@ jobs:
       - name: Refresh pages
         if: env.MODE == 'daily'
         run: uv run --frozen scrapy crawl refresh -a db="$DB" -s CLOSESPIDER_TIMEOUT=5400 -s LOG_LEVEL=WARNING
+
+      - name: Queue scholarship pages to be read again
+        if: inputs.reread_scholarships
+        run: uv run --frozen python -m gradcrawl.extract --db "$DB" requeue-scholarships
 
       - name: Extract queued pages (most useful first, until the day's quota)
         if: env.MODE == 'daily' && env.GEMINI_API_KEY != ''

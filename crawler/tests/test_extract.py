@@ -213,3 +213,20 @@ def test_gemini_adapter(tmp_path, monkeypatch):
     assert g.generate_json("p", extract.SCHEMA) == GOOD
     assert "AIza" not in seen["url"] and seen["key"].startswith("AIza") and "test-model" in seen["url"]
     assert g.budget.used() == 1 and repr(g.key) == "<secret GEMINI_API_KEY>"
+
+
+# Scholarship how-to-apply facts, and re-reading award pages after the prompt gains fields
+def test_scholarship_documents_and_requeue(tmp_path):
+    n = normalize_claim({"kind": "scholarship", "subject": "X Award", "field": "documents",
+                         "value": "essay; two references", "quote": "q"})
+    assert n["value"] == "essay, two references"
+    conn = make_db(tmp_path, pages=())
+    url = "https://www.award.org/apply"
+    with conn:
+        conn.execute("insert into scholarship_sources values ('sch-x', 'X Award', 'X Foundation', '[]', '[]', 't')")
+        conn.execute("insert into pages (program_id, url, tags, first_seen, last_seen, content_hash, text)"
+                     " values ('sch-x', ?, 'funding', 'now', 'now', 'h', 'Apply with an essay.')", (url,))
+        conn.execute("insert into extract_queue (url, content_hash, program_id, queued_at, done_at)"
+                     " values (?, 'h', 'sch-x', 't', 'done')", (url,))
+    assert extract.requeue_scholarship_pages(conn) == 1
+    assert [r["url"] for r in extract.queue(conn, 10)] == [url]  # program pages are not touched

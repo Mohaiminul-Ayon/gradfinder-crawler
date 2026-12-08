@@ -163,3 +163,24 @@ def test_usual_deadline(tmp_path):
         assert st["status"] == "not_announced" and "deadline" not in st
         assert st["usual"]["month_day"] == "12-15" and st["usual"]["evidence"]["quote"].endswith("December 15.")
     assert snap["coverage"]["open"] == 0
+
+
+# Scholarships carry their own documents and application links
+def test_scholarship_how_to_apply(tmp_path):
+    page = PAGE + " Apply with an essay, a CV and two letters of recommendation."
+    conn = db(tmp_path, page=page)
+    q = "Apply with an essay, a CV and two letters of recommendation."
+    with conn:
+        conn.execute("insert into scholarship_sources values ('sch-x', 'X Award', 'X Foundation', '[]', '[]', 't')")
+        conn.execute("insert into pages (program_id, url, tags, title, first_seen, last_seen, content_hash, text, last_success)"
+                     " values ('sch-x', 'https://award.org/apply/', 'admissions,funding', 'How to apply', 'now', 'now', 'h9', ?, ?)",
+                     (page, "2027-01-20T06:00:00+00:00"))
+    store_claims(conn, "https://award.org/apply/", "h9", "sch-x", [
+        claim("documents", "essay, CV", q, kind="scholarship", subject="X Award"),
+        claim("letters", "2", q, kind="scholarship", subject="X Award")], "gemini")
+    snap = publish(conn, claim("citizenship", "any", "The X Fellowship is open to applicants of any citizenship and awards $10,000.",
+                               kind="scholarship", subject="X Fellowship"))
+    by = {s["name"]: s for s in snap["scholarships"]}
+    assert by["X Award"]["fields"]["documents"]["value"] == "essay, CV" and by["X Award"]["fields"]["letters"]["value"] == "2"
+    assert by["X Award"]["apply_pages"] == [{"url": "https://award.org/apply/", "title": "How to apply"}]
+    assert by["X Fellowship"]["apply_pages"] == [{"url": "https://cs.x.edu/phd/", "title": None}]  # found on a program page
