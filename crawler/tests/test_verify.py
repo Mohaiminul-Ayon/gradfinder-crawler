@@ -115,6 +115,7 @@ def test_professor_and_scholarship_and_requirements():
     assert check("documents", "statement of purpose, writing sample", req, page=page) == "documents not in quote"
     assert check("letters", "3", req, page=page) is None
     assert check("letters", "2", req, page=page) == "letter count not in quote"
+    assert check("documents", "statement of purpose, CV", req, page=page, kind="scholarship", subject="X Award") is None
     assert check("english_min", "TOEFL iBT 90", "Minimum TOEFL iBT 79 or IELTS 6.5.") == "score not in quote"
 
 

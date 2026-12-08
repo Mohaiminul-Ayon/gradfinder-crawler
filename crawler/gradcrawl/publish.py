@@ -131,12 +131,19 @@ def build(conn, now: datetime | None = None) -> dict:
         professors[key]["fields"][c["field"]] = evidence(c)
 
     sources = {s["id"]: s for s in conn.execute("select id, name, org from scholarship_sources")}
+    sch_apply = defaultdict(list)  # an award's own application pages
+    for r in conn.execute("select program_id, url, title from pages where last_success is not null and"
+                          " (tags like '%admissions%' or url like '%apply%' or url like '%application%')"
+                          " order by depth, length(url)"):
+        if r["program_id"] in sources and len(sch_apply[r["program_id"]]) < APPLY_PAGES:
+            sch_apply[r["program_id"]].append({"url": r["url"], "title": r["title"]})
     scholarships = defaultdict(lambda: {"fields": {}})
     for c in conn.execute("select * from claims where status = 'verified' and kind = 'scholarship' order by id"):
         key = (c["program_id"], c["subject"])
         src = sources.get(c["program_id"])
         scholarships[key].update(id=f"{c['program_id']}:{c['subject']}", name=c["subject"], source=c["url"],
-                                 org=src["org"] if src else None, program_id=None if src else c["program_id"])
+                                 org=src["org"] if src else None, program_id=None if src else c["program_id"],
+                                 apply_pages=sch_apply[c["program_id"]] if src else [{"url": c["url"], "title": None}])
         scholarships[key]["fields"][c["field"]] = evidence(c)
 
     snapshot = {
