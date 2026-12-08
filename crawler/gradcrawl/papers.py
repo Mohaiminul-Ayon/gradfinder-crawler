@@ -72,11 +72,13 @@ class OpenAlex:
 def due(conn, limit: int, today: datetime) -> list:
     cutoff = (today - timedelta(days=REFRESH_DAYS)).isoformat(timespec="seconds")
     return conn.execute(
-        "select distinct c.program_id, c.subject as name, i.name as institution from claims c"
-        " join programs p on p.id = c.program_id join institutions i on i.id = p.institution_id"
-        " left join professor_papers pp on pp.program_id = c.program_id and pp.name = c.subject"
-        " where c.kind = 'professor' and c.status = 'verified' and (pp.fetched_at is null or pp.fetched_at < ?)"
-        " order by pp.fetched_at is not null, c.program_id limit ?", (cutoff, limit)).fetchall()
+        "with people as (select program_id, subject as name from claims where kind = 'professor' and status = 'verified'"
+        "  union select program_id, name from csrankings_faculty)"
+        " select f.program_id, f.name, i.name as institution from people f"
+        " join programs p on p.id = f.program_id join institutions i on i.id = p.institution_id"
+        " left join professor_papers pp on pp.program_id = f.program_id and pp.name = f.name"
+        " where pp.fetched_at is null or pp.fetched_at < ?"
+        " order by pp.fetched_at is not null, f.program_id limit ?", (cutoff, limit)).fetchall()
 
 
 def run(conn, api: OpenAlex, limit: int, today: datetime | None = None) -> dict:

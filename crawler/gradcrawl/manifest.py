@@ -108,6 +108,15 @@ create table if not exists page_links (      -- links on faculty pages: profile,
   kind text not null,                        -- name | website | scholar | linkedin
   primary key (program_id, url, href, kind)
 );
+create table if not exists csrankings_faculty (  -- from CSRankings (not from the university's page)
+  program_id text not null,
+  name text not null,
+  homepage text,
+  scholar_id text,
+  areas text not null,                       -- JSON list, most papers first
+  fetched_at text not null,
+  primary key (program_id, name)
+);
 create table if not exists professor_papers (  -- recent work from OpenAlex (not from the university's page)
   program_id text not null,
   name text not null,

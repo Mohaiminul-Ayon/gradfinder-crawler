@@ -112,6 +112,11 @@ jobs:
       - name: Verify claims
         run: uv run --frozen python -m gradcrawl.verify --db "$DB" run
 
+      - name: CS faculty from CSRankings (weekly; skips when recent)
+        if: env.MODE == 'daily'
+        continue-on-error: true # extra source; a download problem must not stop publishing
+        run: uv run --frozen python -m gradcrawl.csrankings --db "$DB"
+
       - name: Recent papers for professors (OpenAlex)
         if: env.MODE == 'daily'
         continue-on-error: true # papers are extra; a lookup problem must not stop publishing
