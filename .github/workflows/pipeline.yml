@@ -1,16 +1,24 @@
 name: Pipeline
 
-# Daily: refresh every known page, extract changed pages with Gemini, add the next universities one at a time
-# (most CS PhD graduates first), verify, publish. Weekly (Sunday) or on demand: rediscover pages first.
+# Crawl first, read slowly. Three times a day a crawl run adds new universities one at a time (most CS PhD
+# graduates first), finding and fetching their pages for up to ~4.5 h without using Gemini. Once a day the
+# daily run rechecks every known page and lets Gemini read queued pages, most useful first, until the day's
+# quota is used. Weekly (Sunday) or on demand: rediscover pages first. Every run verifies and publishes.
 # This repository is public so Actions minutes are free; the data is not. manifest.db and the published site
 # are read from and written to the private data repository (vars.DATA_REPO, branch pipeline-data) with
 # secrets.DATA_REPO_TOKEN, and never uploaded here: no artifacts, and logs only show counts and public URLs.
 on:
   schedule:
-    - cron: "30 0 * * *" # daily, 06:30 Bangladesh time
+    - cron: "30 0 * * *" # daily: refresh + Gemini, 06:30 Bangladesh time
+    - cron: "15 6,12,18 * * *" # crawl new universities (no Gemini)
     - cron: "0 20 * * 0" # weekly rediscovery, Monday 02:00 Bangladesh time
   workflow_dispatch:
     inputs:
+      mode:
+        description: daily (refresh + Gemini) or crawl (add new universities, no Gemini)
+        type: choice
+        options: [daily, crawl]
+        default: daily
       discover:
         description: Rediscover pages before refreshing
         type: boolean
@@ -34,6 +42,7 @@ jobs:
       CRAWLER_USER_AGENT: ${{ vars.CRAWLER_USER_AGENT }}
       DATA_REPO: ${{ vars.DATA_REPO }}
       DB: data/manifest.db
+      MODE: ${{ (github.event.schedule == '15 6,12,18 * * *' || inputs.mode == 'crawl') && 'crawl' || 'daily' }}
     defaults:
       run:
         working-directory: crawler
@@ -79,16 +88,18 @@ jobs:
         run: uv run --frozen scrapy crawl discover -a db="$DB" -s CLOSESPIDER_TIMEOUT=9000 -s LOG_LEVEL=WARNING
 
       - name: Refresh pages
+        if: env.MODE == 'daily'
         run: uv run --frozen scrapy crawl refresh -a db="$DB" -s CLOSESPIDER_TIMEOUT=5400 -s LOG_LEVEL=WARNING
 
-      - name: Extract changed pages
-        if: env.GEMINI_API_KEY != ''
+      - name: Extract queued pages (most useful first, until the day's quota)
+        if: env.MODE == 'daily' && env.GEMINI_API_KEY != ''
         run: uv run --frozen python -m gradcrawl.extract --db "$DB" run  # prints counts only; claims stay in the private data repo
 
-      - name: Add the next universities, one at a time
-        timeout-minutes: 180
-        continue-on-error: true # a stuck university must not cost the day's publish
-        run: uv run --frozen python -m gradcrawl.next --db "$DB" --count "${{ vars.NEXT_UNIVERSITIES || '8' }}"
+      - name: Crawl new universities, one at a time (no Gemini)
+        if: env.MODE == 'crawl'
+        timeout-minutes: 290
+        continue-on-error: true # a stuck university must not cost the run's save
+        run: uv run --frozen python -m gradcrawl.next --db "$DB" --no-extract --minutes 270 --count 1000
 
       - name: Verify claims
         run: uv run --frozen python -m gradcrawl.verify --db "$DB" run
