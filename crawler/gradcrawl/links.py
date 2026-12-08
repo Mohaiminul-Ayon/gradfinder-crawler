@@ -4,7 +4,9 @@ Scholar and LinkedIn. Only links printed on the official page are kept; nothing 
 import re
 from urllib.parse import urljoin, urlsplit
 
-WEBSITE = re.compile(r"\b(?:home\s?page|personal\s+(?:web\s?)?(?:site|page)|web\s?site|lab(?:oratory)?|research\s+group)\b", re.I)
+# The link text names a site ("Website", "Personal homepage", "Langmead Lab"), not "Laboratory for ..." (an
+# institute) or a news headline that mentions a lab.
+WEBSITE = re.compile(r"^(?:\S+\s+){0,7}(?:home\s?page|web\s?site|web\s?page|lab(?:oratory)?|research\s+group)[\s,.]*$", re.I)
 NAME = re.compile(r"^[A-Z][\w'.-]*(?:\s+[A-Z][\w'.-]*){1,4}$")  # "Ada Lovelace", "Alan M. Turing"
 
 
@@ -48,8 +50,9 @@ def for_professor(rows, name: str, single: bool) -> dict:
     norm = " ".join(name.lower().split())
     out = {}
     for r in rows:
-        if r["kind"] == "name" and " ".join(r["text"].lower().split()) == norm:
+        kind = classify(r["href"], r["text"])  # today's rule, so links saved under an older rule are re-judged
+        if kind == "name" and " ".join(r["text"].lower().split()) == norm:
             out.setdefault("page", r["href"])
-        elif r["kind"] != "name" and single:
-            out.setdefault(r["kind"], r["href"])
+        elif kind and kind != "name" and single:
+            out.setdefault(kind, r["href"])
     return out
