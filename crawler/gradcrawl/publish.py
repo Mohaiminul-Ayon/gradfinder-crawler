@@ -18,6 +18,7 @@ from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
+from gradcrawl import links
 from gradcrawl.manifest import DEFAULT_DB, connect
 from gradcrawl.verify import cs_pages
 
@@ -125,10 +126,27 @@ def build(conn, now: datetime | None = None) -> dict:
         programs.append(entry)
 
     professors = defaultdict(lambda: {"fields": {}})
+    pages_of = defaultdict(set)
     for c in conn.execute("select * from claims where status = 'verified' and kind = 'professor' order by id"):
         key = (c["program_id"], c["subject"])
         professors[key].update(program_id=c["program_id"], name=c["subject"], source=c["url"])
         professors[key]["fields"][c["field"]] = evidence(c)
+        pages_of[key].add(c["url"])
+    on_page = defaultdict(set)  # page → professors whose facts came from it
+    for key, urls in pages_of.items():
+        for u in urls:
+            on_page[(key[0], u)].add(key[1])
+    papers = {(r["program_id"], r["name"]): r for r in conn.execute("select * from professor_papers")}
+    for key, prof in professors.items():
+        prof["links"] = {}
+        for u in sorted(pages_of[key]):
+            rows = conn.execute("select href, text, kind from page_links where program_id = ? and url = ?", (key[0], u))
+            for k, v in links.for_professor(rows, key[1], single=len(on_page[(key[0], u)]) == 1).items():
+                prof["links"].setdefault(k, v)
+        pp = papers.get(key)
+        prof["papers"] = json.loads(pp["papers"]) if pp else []
+        if pp and pp["author_id"]:
+            prof["links"]["openalex"] = f"https://openalex.org/{pp['author_id']}"
 
     sources = {s["id"]: s for s in conn.execute("select id, name, org from scholarship_sources")}
     sch_apply = defaultdict(list)  # an award's own application pages

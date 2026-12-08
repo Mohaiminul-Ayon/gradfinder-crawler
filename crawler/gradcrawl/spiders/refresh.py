@@ -12,6 +12,7 @@ MAX_FAILURES failures in a row the page goes to review. Each run is recorded in 
 import scrapy
 from scrapy.http import TextResponse
 
+from gradcrawl import links
 from gradcrawl.manifest import DEFAULT_DB
 from gradcrawl.pagetext import fingerprint, main_text
 from gradcrawl.spiders.base import ManifestMixin, now
@@ -34,7 +35,7 @@ class RefreshSpider(ManifestMixin, scrapy.Spider):
 
     def pages(self):
         rows = self.conn.execute(
-            "select program_id, url, etag, last_modified, content_hash, fail_count from pages order by program_id, url"
+            "select program_id, url, tags, etag, last_modified, content_hash, fail_count from pages order by program_id, url"
         ).fetchall()
         return [r for r in rows if self.only is None or r["program_id"] in self.only]
 
@@ -66,6 +67,11 @@ class RefreshSpider(ManifestMixin, scrapy.Spider):
             self.conn.execute(
                 "update pages set etag = ?, last_modified = ?, last_success = ?, last_attempt = ?, fail_count = 0"
                 " where program_id = ? and url = ?", (etag, modified, t, t, page["program_id"], page["url"]))
+            if "faculty" in (page["tags"] or "") and (h != page["content_hash"] or not self.conn.execute(
+                    "select 1 from page_links where program_id = ? and url = ? limit 1",
+                    (page["program_id"], page["url"])).fetchone()):
+                anchors = [(a.attrib.get("href"), " ".join(a.css("::text").getall())) for a in response.css("a[href]")]
+                links.save(self.conn, page["program_id"], page["url"], links.page_links(response.url, anchors))
             if h == page["content_hash"]:
                 self.counts["unchanged"] += 1
                 return

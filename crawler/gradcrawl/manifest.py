@@ -100,6 +100,22 @@ create table if not exists runs (            -- E1-04.10: audit of every refresh
   changed integer default 0,
   failed integer default 0
 );
+create table if not exists page_links (      -- links on faculty pages: profile, website, scholar, linkedin
+  program_id text not null,
+  url text not null,                         -- the faculty page
+  href text not null,
+  text text not null,
+  kind text not null,                        -- name | website | scholar | linkedin
+  primary key (program_id, url, href, kind)
+);
+create table if not exists professor_papers (  -- recent work from OpenAlex (not from the university's page)
+  program_id text not null,
+  name text not null,
+  author_id text,                            -- OpenAlex author, null when no single confident match
+  papers text not null,                      -- JSON [{title, year, url}]
+  fetched_at text not null,
+  primary key (program_id, name)
+);
 create table if not exists review (          -- E1-02.02: sources an operator must look at
   program_id text not null,
   url text not null,

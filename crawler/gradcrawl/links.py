@@ -1,0 +1,55 @@
+"""Links a faculty page gives for its professors: profile pages (by name), personal or lab websites, Google
+Scholar and LinkedIn. Only links printed on the official page are kept; nothing is searched for elsewhere."""
+
+import re
+from urllib.parse import urljoin, urlsplit
+
+WEBSITE = re.compile(r"\b(?:home\s?page|personal\s+(?:web\s?)?(?:site|page)|web\s?site|lab(?:oratory)?|research\s+group)\b", re.I)
+NAME = re.compile(r"^[A-Z][\w'.-]*(?:\s+[A-Z][\w'.-]*){1,4}$")  # "Ada Lovelace", "Alan M. Turing"
+
+
+def classify(href: str, text: str) -> str | None:
+    host = (urlsplit(href).hostname or "").lower()
+    path = urlsplit(href).path
+    if host.endswith("linkedin.com") and path.startswith("/in/"):
+        return "linkedin"
+    if host == "scholar.google.com" and path.startswith("/citations"):
+        return "scholar"
+    if WEBSITE.search(text):
+        return "website"
+    if NAME.match(text) and len(text) <= 60:
+        return "name"
+    return None
+
+
+def page_links(base: str, anchors) -> list[tuple[str, str, str]]:
+    """anchors: (href, text) pairs from the page. Returns (absolute https/http href, text, kind)."""
+    out = set()
+    for href, text in anchors:
+        text = " ".join((text or "").split())
+        href = urljoin(base, (href or "").strip())
+        if urlsplit(href).scheme not in ("http", "https"):
+            continue
+        kind = classify(href, text)
+        if kind:
+            out.add((href.split("#")[0], text, kind))
+    return sorted(out)
+
+
+def save(conn, program_id: str, url: str, links) -> None:
+    conn.execute("delete from page_links where program_id = ? and url = ?", (program_id, url))
+    conn.executemany("insert or ignore into page_links (program_id, url, href, text, kind) values (?, ?, ?, ?, ?)",
+                     [(program_id, url, h, t, k) for h, t, k in links])
+
+
+def for_professor(rows, name: str, single: bool) -> dict:
+    """rows: page_links of the pages a professor's facts came from. A name link is their profile; the other
+    kinds only count on a page about this one professor, where they can't belong to someone else."""
+    norm = " ".join(name.lower().split())
+    out = {}
+    for r in rows:
+        if r["kind"] == "name" and " ".join(r["text"].lower().split()) == norm:
+            out.setdefault("page", r["href"])
+        elif r["kind"] != "name" and single:
+            out.setdefault(r["kind"], r["href"])
+    return out
