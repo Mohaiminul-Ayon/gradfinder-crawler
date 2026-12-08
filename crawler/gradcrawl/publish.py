@@ -20,6 +20,7 @@ from pathlib import Path
 
 from gradcrawl import links
 from gradcrawl.manifest import DEFAULT_DB, connect
+from gradcrawl.papers import norm
 from gradcrawl.verify import cs_pages
 
 SCHEMA_VERSION = 1
@@ -136,13 +137,27 @@ def build(conn, now: datetime | None = None) -> dict:
     for key, urls in pages_of.items():
         for u in urls:
             on_page[(key[0], u)].add(key[1])
-    papers = {(r["program_id"], r["name"]): r for r in conn.execute("select * from professor_papers")}
     for key, prof in professors.items():
         prof["links"] = {}
         for u in sorted(pages_of[key]):
             rows = conn.execute("select href, text, kind from page_links where program_id = ? and url = ?", (key[0], u))
             for k, v in links.for_professor(rows, key[1], single=len(on_page[(key[0], u)]) == 1).items():
                 prof["links"].setdefault(k, v)
+    # CSRankings: links and areas for professors we have, and the ones our crawl hasn't reached yet
+    person = lambda program_id, name: (program_id, norm(name)[0], norm(name)[-1]) if norm(name) else None
+    ours = {person(*key): key for key in professors}
+    for r in conn.execute("select * from csrankings_faculty order by program_id, name"):
+        key = ours.get(person(r["program_id"], r["name"])) or (r["program_id"], r["name"])
+        prof = professors[key]
+        if "name" not in prof:  # not on the faculty pages we've read
+            prof.update(program_id=r["program_id"], name=r["name"], source=None, links={})
+        if r["homepage"]:
+            prof["links"].setdefault("website", r["homepage"])
+        if r["scholar_id"]:
+            prof["links"].setdefault("scholar", f"https://scholar.google.com/citations?user={r['scholar_id']}")
+        prof["csrankings"] = {"areas": json.loads(r["areas"])}
+    papers = {(r["program_id"], r["name"]): r for r in conn.execute("select * from professor_papers")}
+    for key, prof in professors.items():
         pp = papers.get(key)
         prof["papers"] = json.loads(pp["papers"]) if pp else []
         if pp and pp["author_id"]:
@@ -173,6 +188,7 @@ def build(conn, now: datetime | None = None) -> dict:
             "open": sum(any(i.get("status") == "open" for o in p["offers"].values() for i in o["intakes"].values())
                         for p in programs),
             "professors": len(professors), "scholarships": len(scholarships),
+            "professors_from_csrankings": sum("csrankings" in p for p in professors.values()),
         },
     }
     validate(snapshot)

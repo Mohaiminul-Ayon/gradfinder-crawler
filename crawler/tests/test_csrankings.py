@@ -1,0 +1,70 @@
+"""CSRankings faculty matched to our universities, offline."""
+
+from datetime import datetime, timezone
+
+from gradcrawl import csrankings
+from gradcrawl.extract import store_claims
+from gradcrawl.manifest import connect
+from gradcrawl.publish import build
+from gradcrawl.verify import run as verify
+
+NOW = datetime(2027, 1, 20, 12, tzinfo=timezone.utc)
+FILES = {
+    "institutions.csv": "\ufeffinstitution,region,countryabbrv,homepage\n"
+                        "X University,northamerica,us,https://www.cs.x.edu/\n"
+                        "Univ. of Y,northamerica,us,https://cs.y.org/\n"
+                        "Z Tech,europe,de,https://z.de/\n",
+    "csrankings.csv": "name,affiliation,homepage,scholarid,orcid\n"
+                      "Ada Lovelace,X University,https://ada.x.edu/,abcAAAAJ,\n"
+                      "Ada  Lovelace,X University,https://ada.x.edu/,abcAAAAJ,\n"  # alias, no papers of its own
+                      "Wei Wang 0001,X University,cs.x.edu/~wei,NOSCHOLARPAGE,\n"
+                      "Old Timer,X University,https://old.x.edu/,,\n"
+                      "Grace Hopper,Univ. of Y,https://grace.y.org/,,\n"
+                      "Hans Z,Z Tech,https://z.de/hans,,\n",
+    "generated-author-info.csv": '"name","dept","area","count","adjustedcount","year"\n'
+                                 "Ada Lovelace,X University,acl,1.0,0.5,2025\n"
+                                 "Ada Lovelace,X University,icml,1.0,0.25,2024\n"
+                                 "Ada Lovelace,X University,emnlp,1.0,0.5,2026\n"
+                                 "Wei Wang 0001,X University,sigmod,1.0,1.0,2026\n"
+                                 "Old Timer,X University,stoc,1.0,1.0,2001\n"
+                                 "Grace Hopper,Univ. of Y,pldi,1.0,1.0,2026\n"
+                                 "Hans Z,Z Tech,cvpr,1.0,1.0,2026\n",
+}
+
+
+def make_db(tmp_path):
+    conn = connect(tmp_path / "m.db")
+    with conn:
+        for i, (name, url) in enumerate((("X University-Main Campus", "https://www.x.edu/"), ("University of Y", "https://www.y.org/")), 1):
+            conn.execute("insert into institutions values (?, ?, 'US', ?, 't', 'yes', 'A', 'TX', 'now')", (f"ipeds:{i}", name, url))
+            conn.execute("insert into programs (id, institution_id, department, program, start_urls, scope, override, source, degrees)"
+                         " values (?, ?, 'Computer Science', 'CS', '[]', '[]', 1, 't', '[\"phd\"]')", (f"p{i}-cs", f"ipeds:{i}"))
+        conn.execute("insert into pages (program_id, url, tags, first_seen, last_seen, content_hash, text, last_success)"
+                     " values ('p1-cs', 'https://cs.x.edu/people/', 'faculty', 'now', 'now', 'h', ?, '2027-01-20T06:00:00+00:00')",
+                     ("Faculty. Prof. Ada K. Lovelace works on machine learning.",))
+    store_claims(conn, "https://cs.x.edu/people/", "h", "p1-cs", [{"kind": "professor", "subject": "Ada K. Lovelace",
+                 "field": "areas", "value": "machine learning", "quote": "Prof. Ada K. Lovelace works on machine learning."}], "gemini")
+    verify(conn)
+    return conn
+
+
+def test_faculty_list():
+    got = {p["name"]: p for p in csrankings.faculty(FILES, since=2022)}
+    assert set(got) == {"Ada Lovelace", "Wei Wang", "Grace Hopper"}  # no alias, no inactive, US only
+    assert got["Ada Lovelace"]["areas"] == ["Natural language processing", "Machine learning"]
+    assert got["Wei Wang"]["homepage"] == "https://cs.x.edu/~wei" and got["Wei Wang"]["scholar_id"] is None
+
+
+def test_published_with_our_professors(tmp_path):
+    conn = make_db(tmp_path)
+    assert csrankings.run(conn, FILES, NOW) == {"us_faculty": 3, "matched_universities": 2, "professors": 3}
+    assert csrankings.fresh(conn, NOW)
+    snap = build(conn, NOW)
+    profs = {p["name"]: p for p in snap["professors"]}
+    ada = profs["Ada K. Lovelace"]  # same person as CSRankings' "Ada Lovelace": one card, the verified facts kept
+    assert "Ada Lovelace" not in profs and ada["fields"]["areas"]["value"] == "machine learning"
+    assert ada["links"] == {"website": "https://ada.x.edu/", "scholar": "https://scholar.google.com/citations?user=abcAAAAJ"}
+    assert ada["csrankings"]["areas"][0] == "Natural language processing"
+    grace = profs["Grace Hopper"]  # matched by name ("Univ. of Y" ~ "University of Y"); its homepage domain differs
+    assert grace["program_id"] == "p2-cs" and grace["fields"] == {} and grace["source"] is None
+    assert snap["coverage"]["professors"] == 3 and snap["coverage"]["professors_from_csrankings"] == 3
