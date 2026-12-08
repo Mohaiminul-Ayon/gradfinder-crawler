@@ -71,6 +71,14 @@ def test_each_university_finished_before_the_next(tmp_path):
     llm = FakeLLM(CallBudget(conn, limit=3))
     done = nxt.run(db, 3, 1, 25, llm, crawl=fake_crawl)
     assert log[:4] == [("discover", "u2-cs"), ("refresh", "u2-cs"), ("discover", "u1-cs"), ("refresh", "u1-cs")]
-    assert [d["program"] for d in done] == ["u2-cs", "u1-cs"]  # quota (3 calls) ran out during u1: stop there
-    assert done[0]["extracted"] == 2 and done[0]["verified"] == 2
-    assert queue(conn, 10, "u1-cs")  # u1's unread page waits for tomorrow
+    # the quota (3 calls) ran out during u1: crawling still goes on to u3, without extraction
+    assert [d["program"] for d in done] == ["u2-cs", "u1-cs", "u3-cs"]
+    assert done[0]["extracted"] == 2 and done[0]["verified"] == 2 and done[2]["extracted"] == 0
+    assert queue(conn, 10, "u1-cs") and len(queue(conn, 10, "u3-cs")) == 2  # unread pages wait for the daily run
+
+
+def test_time_budget_stops_new_universities(tmp_path):
+    db = make_db(tmp_path)
+    ticks = iter([0, 0, 400, 800])  # start, then before each university (seconds)
+    done = nxt.run(db, 3, 1, 25, None, crawl=lambda *a, **k: 0, minutes=5, clock=lambda: next(ticks))
+    assert [d["program"] for d in done] == ["u2-cs"]  # 400 s > 5 min: no second university
