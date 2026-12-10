@@ -241,3 +241,53 @@ def test_admissions_requeue(tmp_path):
     assert extract.requeue_admissions_pages(conn) == 1
     assert [r["url"] for r in extract.queue(conn, 10)] == [URL]
     assert "admissions office" in extract.PROMPT
+
+
+# Model fallback: a busy model hands the page on; used-up or failing models drop out; the answer says who read it
+class FakeModel:
+    def __init__(self, model, *results, budget=None):
+        self.model, self.results, self.budget, self.calls = model, list(results), budget, 0
+
+    def generate_json(self, prompt, schema):
+        self.calls += 1
+        if self.budget:
+            self.budget.take()
+        r = self.results.pop(0)
+        if isinstance(r, Exception):
+            raise r
+        return r
+
+
+def test_model_chain(tmp_path):
+    conn = connect(tmp_path / "m.db")
+    first = FakeModel("gemini", GOOD, budget=CallBudget(conn, 1))
+    second = FakeModel("gemma", llm.LLMError("Gemini HTTP 503"), GOOD)
+    third = FakeModel("gemma-small", GOOD, GOOD)
+    chain = llm.Chain([first, second, third], max_failures=1)
+    assert chain.generate_json("p", {}) == GOOD and chain.last_model == "gemini"
+    assert chain.generate_json("p", {}) == GOOD and chain.last_model == "gemma-small"  # first used up, second busy
+    assert chain.generate_json("p", {}) == GOOD and chain.last_model == "gemma-small" and second.calls == 1  # second left out
+    third.results = [llm.LLMError("timeout")]
+    with pytest.raises(llm.LLMError, match="gemma-small: timeout"):
+        chain.generate_json("p", {})
+    with pytest.raises(BudgetExhausted):  # nothing left to try: the extract loop stops instead of skipping every page
+        chain.generate_json("p", {})
+
+
+def test_budgets_are_per_model_and_run_records_model(tmp_path, monkeypatch):
+    conn = make_db(tmp_path)
+    a, b = CallBudget(conn, 1), CallBudget(conn, 1, "gemma-4-31b-it")
+    a.take()
+    b.take()  # its own row, not the first model's
+    assert a.used() == 1 and b.used() == 1
+    run(conn, llm.Chain([FakeModel("gemma-4-31b-it", GOOD)]))
+    assert {c["source"] for c in claims(conn)} == {"gemma-4-31b-it"}
+    monkeypatch.setenv("GEMINI_API_KEY", "AIzaTESTKEY000000000000000000000000000")
+    chain = llm.default_llm(conn)
+    assert [m.model for m in chain.models] == ["gemini-3.5-flash-lite", "gemma-4-31b-it", "gemma-4-26b-a4b-it"]
+
+
+def test_run_stops_after_minutes(tmp_path):
+    conn = make_db(tmp_path, pages=((URL, TEXT), ("https://cs.x.edu/ms/", TEXT)))
+    fake = FakeLLM(GOOD, GOOD)
+    assert run(conn, fake, minutes=0)["pages"] == 0 and fake.prompts == []

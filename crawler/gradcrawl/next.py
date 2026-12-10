@@ -67,13 +67,13 @@ def main(argv=None) -> int:
     ap.add_argument("--minutes", type=float, help="stop starting new universities after this long")
     ap.add_argument("--no-extract", action="store_true", help="crawl only; the daily run extracts")
     args = ap.parse_args(argv)
-    from gradcrawl.llm import CallBudget, Gemini, daily_limit
+    from gradcrawl.llm import default_llm
 
     conn = connect(args.db)
     llm = None
     if not args.no_extract:
         try:
-            llm = Gemini(CallBudget(conn, daily_limit()))
+            llm = default_llm(conn)
         except ValueError as e:  # no key: still crawl, extraction waits for a key
             print(f"extraction skipped: {e}", file=sys.stderr)
     run(args.db, args.count, args.discover_minutes, args.pages, llm, minutes=args.minutes)

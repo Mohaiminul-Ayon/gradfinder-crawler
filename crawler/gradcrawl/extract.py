@@ -236,8 +236,12 @@ def queue(conn: sqlite3.Connection, limit: int, program_id: str | None = None):
 
 
 def run(conn: sqlite3.Connection, llm, limit: int = 1000, reference: dict | None = None,
-        program_id: str | None = None) -> dict:
+        program_id: str | None = None, minutes: float | None = None) -> dict:
+    import time
+
     from gradcrawl.llm import BudgetExhausted, LLMError
+
+    start = time.monotonic()
 
     reference = reference if reference is not None else load_reference()
     counts = {"pages": 0, "claims": 0, "rejected": 0, "malformed": 0, "deferred": 0}
@@ -245,6 +249,8 @@ def run(conn: sqlite3.Connection, llm, limit: int = 1000, reference: dict | None
         conn.execute("update extract_queue set done_at = ? where done_at is null and content_hash not in"
                      " (select content_hash from pages where pages.url = extract_queue.url)", (now(),))
     for task in queue(conn, limit, program_id):
+        if minutes is not None and time.monotonic() - start > minutes * 60:
+            break  # the rest stays queued; leaves the run time to publish and save
         prompt = PROMPT.format(institution=task["institution"], department=task["department"], url=task["url"],
                                text=(task["text"] or "")[:MAX_PAGE_CHARS])
         try:
@@ -261,7 +267,8 @@ def run(conn: sqlite3.Connection, llm, limit: int = 1000, reference: dict | None
             counts["malformed"] += 1
             review(conn, task["program_id"], task["url"], "extraction malformed")
         else:
-            stored, rejected = store_claims(conn, task["url"], task["content_hash"], task["program_id"], claims, "gemini")
+            stored, rejected = store_claims(conn, task["url"], task["content_hash"], task["program_id"], claims,
+                                           getattr(llm, "last_model", None) or "gemini")  # which model read it
             counts["claims"] += stored
             counts["rejected"] += len(rejected)
             compare_reference(conn, task["url"], task["content_hash"], task["program_id"], reference)
@@ -298,6 +305,7 @@ def main(argv=None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run")
     r.add_argument("--limit", type=int, default=1000)
+    r.add_argument("--minutes", type=float, help="stop starting new pages after this long")
     m = sub.add_parser("manual")
     m.add_argument("--url", required=True)
     m.add_argument("--file", required=True, help='JSON {"claims": [...]} in the model format')
@@ -321,14 +329,14 @@ def main(argv=None) -> int:
                                         data.get("claims", []), "manual")
         print(json.dumps({"stored": stored, "rejected": rejected}, indent=2))
         return 0 if not rejected else 1
-    from gradcrawl.llm import CallBudget, Gemini, daily_limit
+    from gradcrawl.llm import default_llm
 
     try:
-        llm = Gemini(CallBudget(conn, daily_limit()))
+        llm = default_llm(conn)
     except ValueError as e:
         print(f"extraction skipped: {e}", file=sys.stderr)
         return 2
-    print(json.dumps(run(conn, llm, args.limit), indent=2))
+    print(json.dumps(run(conn, llm, args.limit, minutes=args.minutes), indent=2))
     return 0
 
 
