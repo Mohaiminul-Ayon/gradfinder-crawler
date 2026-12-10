@@ -173,6 +173,8 @@ def check_other(c: dict, page: str) -> str | None:
             return "email not on page"
         if c["field"] == "areas" and not any(normalize(a) in q for a in c["value"].split(",") if a.strip()):
             return "areas not in quote"
+    if c["kind"] == "program" and c["field"] == "email" and c["value"] not in q:
+        return "email not in quote"  # the quote is what says this address is for applicants
     if c["kind"] == "scholarship":
         if c["field"] == "citizenship" and c["value"] == "us_only" and not DOMESTIC_ONLY.search(q):
             return "us_only without citizenship wording"

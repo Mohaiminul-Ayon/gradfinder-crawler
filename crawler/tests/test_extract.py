@@ -230,3 +230,14 @@ def test_scholarship_documents_and_requeue(tmp_path):
                      " values (?, 'h', 'sch-x', 't', 'done')", (url,))
     assert extract.requeue_scholarship_pages(conn) == 1
     assert [r["url"] for r in extract.queue(conn, 10)] == [url]  # program pages are not touched
+
+
+def test_admissions_requeue(tmp_path):
+    conn = make_db(tmp_path)
+    with conn:
+        conn.execute("update extract_queue set done_at = 'done'")
+        conn.execute("update pages set tags = 'admissions,phd'")
+    assert extract.queue(conn, 10) == []
+    assert extract.requeue_admissions_pages(conn) == 1
+    assert [r["url"] for r in extract.queue(conn, 10)] == [URL]
+    assert "admissions office" in extract.PROMPT

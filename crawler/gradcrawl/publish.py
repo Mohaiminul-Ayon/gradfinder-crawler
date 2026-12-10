@@ -119,6 +119,9 @@ def build(conn, now: datetime | None = None) -> dict:
                 got = [c for c in mine if c["field"] == f and c["status"] == "verified"]
                 if got:
                     offer["requirements"][f] = evidence(got[-1])
+            got = [c for c in mine if c["field"] == "email" and c["status"] == "verified"]
+            if got:
+                offer["contact"] = evidence(got[-1])  # admissions address for applicants, with its quote
             f = offer["funding"]
             offer["fully_funded"] = bool(
                 f.get("funding", {}).get("value") == "full"

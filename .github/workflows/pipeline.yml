@@ -27,6 +27,10 @@ on:
         description: Read every scholarship page again (after new scholarship fields)
         type: boolean
         default: false
+      reread_admissions:
+        description: Read every admissions page again (after new program fields, e.g. the admissions email)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -98,6 +102,10 @@ jobs:
       - name: Queue scholarship pages to be read again
         if: inputs.reread_scholarships
         run: uv run --frozen python -m gradcrawl.extract --db "$DB" requeue-scholarships
+
+      - name: Queue admissions pages to be read again
+        if: inputs.reread_admissions
+        run: uv run --frozen python -m gradcrawl.extract --db "$DB" requeue-admissions
 
       - name: Extract queued pages (most useful first, until the day's quota)
         if: env.MODE == 'daily' && env.GEMINI_API_KEY != ''

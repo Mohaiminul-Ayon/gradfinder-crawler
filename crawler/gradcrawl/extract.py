@@ -32,7 +32,7 @@ ENUMS = {
 }
 FIELDS = {
     "program": {"deadline", "funding", "stipend_usd", "funding_years", "tuition_waiver", "english_min", "gre",
-                "application_fee_usd", "tuition_usd", "documents", "letters"},
+                "application_fee_usd", "tuition_usd", "documents", "letters", "email"},
     "professor": {"title", "areas", "email"},
     "scholarship": {"amount", "citizenship", "degree", "deadline", "documents", "letters"},
 }
@@ -69,7 +69,9 @@ Each claim: kind, subject, field, value, intake, quote.
   stipend_usd (yearly number), funding_years (number), tuition_waiver (yes | no), english_min (e.g. "TOEFL iBT 79"),
   gre (required | optional | not required), application_fee_usd (number), tuition_usd (yearly number),
   documents (comma-separated application materials the page requires, in the page's own words, e.g.
-  "statement of purpose, transcripts, CV"), letters (number of recommendation letters required).
+  "statement of purpose, transcripts, CV"), letters (number of recommendation letters required),
+  email (the address applicants should write to about admission to this program, such as the graduate
+  admissions office or program coordinator; only if written on the page, never a professor's own address).
 - kind "professor", subject = full name. Fields: title, areas (comma-separated research areas), email (only if written).
 - kind "scholarship", subject = award name. Fields: amount, citizenship (any | us_only | listed: Country, Country),
   degree (phd | ms | both), deadline (YYYY-MM-DD with intake if given), documents (comma-separated
@@ -280,6 +282,16 @@ def requeue_scholarship_pages(conn: sqlite3.Connection) -> int:
             " on conflict (url, content_hash) do update set done_at = null", (now(),)).rowcount
 
 
+def requeue_admissions_pages(conn: sqlite3.Connection) -> int:
+    """Read every program admissions page again, e.g. after the admissions email was added to the prompt."""
+    with conn:
+        return conn.execute(
+            "insert into extract_queue (url, content_hash, program_id, queued_at)"
+            " select p.url, p.content_hash, p.program_id, ? from pages p join programs g on g.id = p.program_id"
+            " where p.tags like '%admissions%' and p.content_hash is not null and p.text is not null"
+            " on conflict (url, content_hash) do update set done_at = null", (now(),)).rowcount
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="E1-05 extraction")
     ap.add_argument("--db", default=str(DEFAULT_DB))
@@ -290,10 +302,14 @@ def main(argv=None) -> int:
     m.add_argument("--url", required=True)
     m.add_argument("--file", required=True, help='JSON {"claims": [...]} in the model format')
     sub.add_parser("requeue-scholarships", help="read all scholarship-source pages again")
+    sub.add_parser("requeue-admissions", help="read all program admissions pages again")
     args = ap.parse_args(argv)
     conn = connect(args.db)
     if args.cmd == "requeue-scholarships":
         print(json.dumps({"requeued": requeue_scholarship_pages(conn)}))
+        return 0
+    if args.cmd == "requeue-admissions":
+        print(json.dumps({"requeued": requeue_admissions_pages(conn)}))
         return 0
     if args.cmd == "manual":
         page = conn.execute("select program_id, content_hash from pages where url = ?", (args.url,)).fetchone()
