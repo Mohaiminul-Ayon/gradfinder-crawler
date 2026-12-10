@@ -107,9 +107,9 @@ jobs:
         if: inputs.reread_admissions
         run: uv run --frozen python -m gradcrawl.extract --db "$DB" requeue-admissions
 
-      - name: Extract queued pages (most useful first, until the day's quota)
+      - name: Extract queued pages (most useful first; Gemini, then free Gemma; up to 3 hours)
         if: env.MODE == 'daily' && env.GEMINI_API_KEY != ''
-        run: uv run --frozen python -m gradcrawl.extract --db "$DB" run  # prints counts only; claims stay in the private data repo
+        run: uv run --frozen python -m gradcrawl.extract --db "$DB" run --minutes 180  # prints counts only; claims stay in the private data repo
 
       - name: Crawl new universities, one at a time (no Gemini)
         if: env.MODE == 'crawl'

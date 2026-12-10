@@ -1,8 +1,10 @@
 """Gemini adapter with a hard daily call ceiling. Replaceable: anything with generate_json(prompt, schema) works.
 
 The key comes from GEMINI_API_KEY (never logged: it is a Secret and goes in a header, not the URL).
-GEMINI_MODEL picks the model; GEMINI_DAILY_CALLS caps calls per UTC day across every use (extraction,
-email drafts). Over the cap, callers get BudgetExhausted and leave work queued; there is no paid fallback.
+GEMINI_MODEL picks the first model; GEMINI_DAILY_CALLS caps its calls per UTC day. default_llm() adds the
+free Gemma models behind it (each with its own daily cap): a page goes to the next model when one is busy,
+fails or has used its day. When every model is used up, callers get BudgetExhausted and leave work queued;
+there is no paid fallback.
 """
 
 import json
@@ -15,6 +17,9 @@ from datetime import datetime, timezone
 from gradcrawl.credentials import Secret
 
 DEFAULT_MODEL = "gemini-3.5-flash-lite"  # gemini-2.5-flash is closed to new API keys
+# Free-tier fallbacks and their daily request limits. Slower and busier than Gemini (tested 2026-12-10: about 85%
+# of Gemini's verified facts, ~90 s a page), so they only read what Gemini's daily quota leaves.
+FALLBACK = (("gemma-4-31b-it", 14_000), ("gemma-4-26b-a4b-it", 14_000))
 API = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
 
@@ -36,12 +41,13 @@ def daily_limit() -> int:
 class CallBudget:
     """Counts model calls per UTC day in the manifest database."""
 
-    def __init__(self, conn: sqlite3.Connection, limit: int):
-        self.conn, self.limit = conn, limit
+    def __init__(self, conn: sqlite3.Connection, limit: int, model: str | None = None):
+        self.conn, self.limit, self.model = conn, limit, model
         conn.execute("create table if not exists llm_calls (day text primary key, calls integer not null)")
 
     def today(self) -> str:
-        return datetime.now(timezone.utc).date().isoformat()
+        day = datetime.now(timezone.utc).date().isoformat()
+        return f"{day} {self.model}" if self.model else day  # the first model keeps the plain-day row
 
     def used(self) -> int:
         r = self.conn.execute("select calls from llm_calls where day = ?", (self.today(),)).fetchone()
@@ -93,3 +99,46 @@ class Gemini:
             "contents": [{"role": "user", "parts": [{"text": prompt}]}],
             "generationConfig": {"temperature": temperature},
         }).strip()
+
+
+class Chain:
+    """Tries each model in order. A busy or failing model hands the page to the next one; a model that keeps
+    failing is left out for the rest of the run. BudgetExhausted only when no model is left."""
+
+    def __init__(self, models: list, max_failures: int = 10):
+        self.models, self.max_failures, self.failures = models, max_failures, {}
+        self.last_model = None
+
+    def _call(self, use):
+        errors, tried = [], False
+        for m in self.models:
+            if self.failures.get(m.model, 0) >= self.max_failures:
+                continue
+            try:
+                out = use(m)
+            except BudgetExhausted:
+                continue
+            except LLMError as e:
+                tried = True
+                self.failures[m.model] = self.failures.get(m.model, 0) + 1
+                errors.append(f"{m.model}: {e}")
+                continue
+            self.failures[m.model], self.last_model = 0, m.model
+            return out
+        if not tried:
+            raise BudgetExhausted("no model left today")
+        raise LLMError("; ".join(errors))
+
+    def generate_json(self, prompt: str, schema: dict) -> dict:
+        return self._call(lambda m: m.generate_json(prompt, schema))
+
+    def generate_text(self, prompt: str, temperature: float = 0.7) -> str:
+        return self._call(lambda m: m.generate_text(prompt, temperature))
+
+
+def default_llm(conn: sqlite3.Connection) -> Chain:
+    """Gemini first (GEMINI_DAILY_CALLS a day), then the free Gemma models. Raises ValueError without a key."""
+    first = Gemini(CallBudget(conn, daily_limit()))
+    rest = [Gemini(CallBudget(conn, limit, model), model=model, timeout=180)  # Gemma often needs 1-2 minutes
+            for model, limit in FALLBACK if model != first.model]
+    return Chain([first, *rest])
