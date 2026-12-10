@@ -184,3 +184,17 @@ def test_scholarship_how_to_apply(tmp_path):
     assert by["X Award"]["fields"]["documents"]["value"] == "essay, CV" and by["X Award"]["fields"]["letters"]["value"] == "2"
     assert by["X Award"]["apply_pages"] == [{"url": "https://award.org/apply/", "title": "How to apply"}]
     assert by["X Fellowship"]["apply_pages"] == [{"url": "https://cs.x.edu/phd/", "title": None}]  # found on a program page
+
+
+# Admissions contact: the address applicants write to, verified like any other fact
+def test_admissions_email(tmp_path):
+    page = PAGE + " Questions about admission? Email gradadmit@cs.x.edu."
+    conn = db(tmp_path, page=page)
+    snap = publish(conn,
+        claim("email", "GradAdmit@cs.x.edu", "Questions about admission? Email gradadmit@cs.x.edu."),
+        claim("email", "dean@x.edu", "Questions about admission? Email gradadmit@cs.x.edu."))  # address not in quote
+    offer = next(p for p in snap["programs"] if p["id"] == "x-cs")["offers"]["phd"]
+    assert offer["contact"]["value"] == "gradadmit@cs.x.edu"
+    assert offer["contact"]["quote"] == "Questions about admission? Email gradadmit@cs.x.edu."
+    reasons = [r[0] for r in conn.execute("select reason from claims where field = 'email' and status = 'rejected'")]
+    assert reasons == ["email not in quote"]
