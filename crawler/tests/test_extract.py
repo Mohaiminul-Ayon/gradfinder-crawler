@@ -291,3 +291,25 @@ def test_run_stops_after_minutes(tmp_path):
     conn = make_db(tmp_path, pages=((URL, TEXT), ("https://cs.x.edu/ms/", TEXT)))
     fake = FakeLLM(GOOD, GOOD)
     assert run(conn, fake, minutes=0)["pages"] == 0 and fake.prompts == []
+
+
+# Pacing: calls wait to stay under the model's requests-a-minute and tokens-a-minute limits
+def test_pacing(tmp_path, monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "AIzaTESTKEY000000000000000000000000000")
+    body = {"candidates": [{"content": {"parts": [{"text": json.dumps(GOOD)}]}}]}
+    monkeypatch.setattr(llm.urllib.request, "urlopen", lambda req, timeout: io.BytesIO(json.dumps(body).encode()))
+    now, slept = [0.0], []
+    def nap(s):
+        slept.append(round(s, 1))
+        now[0] += s
+    g = Gemini(CallBudget(tmp_path and connect(tmp_path / "m.db"), 10), rpm=15, tpm=250_000)
+    g.sleep, g.clock = nap, lambda: now[0]
+    g.generate_json("p", {})
+    g.generate_json("p", {})
+    assert slept == [4.0]  # 15 a minute: one call every 4 s
+    g.tpm, slept[:] = 1_000, []
+    g.generate_json("x" * 8_000, {})  # ~2,000 tokens: the next call must wait two minutes
+    now[0] += 1
+    g.generate_json("p", {})
+    assert slept[-1] > 100
+
