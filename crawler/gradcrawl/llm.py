@@ -10,6 +10,7 @@ there is no paid fallback.
 import json
 import os
 import sqlite3
+import time
 import urllib.error
 import urllib.request
 from datetime import datetime, timezone
@@ -17,9 +18,13 @@ from datetime import datetime, timezone
 from gradcrawl.credentials import Secret
 
 DEFAULT_MODEL = "gemini-3.5-flash-lite"  # gemini-2.5-flash is closed to new API keys
-# Free-tier fallbacks and their daily request limits. Slower and busier than Gemini (tested 2026-12-10: about 85%
-# of Gemini's verified facts, ~90 s a page), so they only read what Gemini's daily quota leaves.
+# Free-tier per-minute limits from AI Studio's rate-limit page (2026-12-11): requests and input tokens.
+# Several pages per request was tried and dropped: on 20 pages it found about a third fewer facts per page.
+FIRST = {"rpm": 15, "tpm": 250_000}
+# Fallbacks and their daily request limits. Slower and busier than Gemini (tested 2026-12-10: about 85% of
+# Gemini's verified facts, ~90 s a page), so they only read what Gemini's daily quota leaves.
 FALLBACK = (("gemma-4-31b-it", 14_000), ("gemma-4-26b-a4b-it", 14_000))
+GEMMA = {"rpm": 30, "tpm": 16_000}  # 16K tokens a minute: about two pages
 API = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
 
 
@@ -62,15 +67,29 @@ class CallBudget:
 
 
 class Gemini:
-    def __init__(self, budget: CallBudget, model: str | None = None, timeout: float = 60):
+    def __init__(self, budget: CallBudget, model: str | None = None, timeout: float = 60,
+                 rpm: float | None = None, tpm: float | None = None):
         self.key = Secret("GEMINI_API_KEY")
         self.model = model or os.environ.get("GEMINI_MODEL") or DEFAULT_MODEL
         self.budget, self.timeout = budget, timeout
+        self.rpm, self.tpm = rpm, tpm
+        self.sleep, self.clock, self._next = time.sleep, time.monotonic, 0.0
+
+    def _pace(self, data: bytes) -> None:
+        """Waits so calls stay under the model's per-minute request and token limits: going faster only earns
+        refusals (429) that still count against the day."""
+        wait = self._next - self.clock()
+        if wait > 0:
+            self.sleep(wait)
+        gap = max(60 / self.rpm if self.rpm else 0, (len(data) / 4) / self.tpm * 60 if self.tpm else 0)  # ~4 chars a token
+        self._next = self.clock() + gap
 
     def _post(self, body: dict) -> str:
         self.budget.take()
+        data = json.dumps(body).encode()
+        self._pace(data)
         req = urllib.request.Request(
-            API.format(model=self.model), data=json.dumps(body).encode(), method="POST",
+            API.format(model=self.model), data=data, method="POST",
             headers={"Content-Type": "application/json", "x-goog-api-key": self.key.reveal()},
         )
         try:
@@ -138,7 +157,7 @@ class Chain:
 
 def default_llm(conn: sqlite3.Connection) -> Chain:
     """Gemini first (GEMINI_DAILY_CALLS a day), then the free Gemma models. Raises ValueError without a key."""
-    first = Gemini(CallBudget(conn, daily_limit()))
-    rest = [Gemini(CallBudget(conn, limit, model), model=model, timeout=180)  # Gemma often needs 1-2 minutes
+    first = Gemini(CallBudget(conn, daily_limit()), **FIRST)
+    rest = [Gemini(CallBudget(conn, limit, model), model=model, timeout=180, **GEMMA)  # Gemma often needs 1-2 minutes
             for model, limit in FALLBACK if model != first.model]
     return Chain([first, *rest])
