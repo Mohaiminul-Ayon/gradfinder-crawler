@@ -95,3 +95,22 @@ def test_papers_matched_by_name_and_university(tmp_path):
 def test_same_person():
     assert papers.same_person("Tavis Anderson", "Tavis K. Anderson")
     assert not papers.same_person("Tavis Anderson", "Travis Anderson")
+    assert papers.same_person("Zaid Harchaoui", "Zaïd Harchaoui")
+    assert not papers.same_person("C. R. Ramakrishnan", "I. V. Ramakrishnan")
+    assert not papers.same_person("Joseph J. LaViola Jr.", "Joseph T. Kider Jr.")
+
+
+def test_shared_lab_site_is_nobodys_website(tmp_path):
+    conn = make_db(tmp_path)
+    url = "https://cs.x.edu/people/alan"
+    text = "Alan Turing. Professor. Alan Turing works on cryptography and logic."
+    with conn:
+        conn.execute("insert into pages (program_id, url, tags, first_seen, last_seen, content_hash, text, last_success)"
+                     " values ('x-cs', ?, 'faculty', 'now', 'now', 'h', ?, '2027-01-20T06:00:00+00:00')", (url, text))
+    links.save(conn, "x-cs", url, [("https://ada-lab.org/", "Lab website", "website")])
+    store_claims(conn, url, "h", "x-cs", [{"kind": "professor", "subject": "Alan Turing", "field": "areas",
+                 "value": "cryptography and logic", "quote": "Alan Turing works on cryptography and logic."}], "gemini")
+    verify(conn)
+    profs = {p["name"]: p for p in build(conn, NOW)["professors"]}
+    assert "website" not in profs["Ada Lovelace"]["links"] and "website" not in profs["Alan Turing"]["links"]
+    assert profs["Ada Lovelace"]["links"]["linkedin"]

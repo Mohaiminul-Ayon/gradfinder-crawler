@@ -68,3 +68,32 @@ def test_published_with_our_professors(tmp_path):
     grace = profs["Grace Hopper"]  # matched by name ("Univ. of Y" ~ "University of Y"); its homepage domain differs
     assert grace["program_id"] == "p2-cs" and grace["fields"] == {} and grace["source"] is None
     assert snap["coverage"]["professors"] == 3 and snap["coverage"]["professors_from_csrankings"] == 3
+
+
+def test_two_spellings_are_one_professor(tmp_path):
+    conn = make_db(tmp_path)
+    url = "https://cs.x.edu/people/ada"
+    with conn:
+        conn.execute("insert into pages (program_id, url, tags, first_seen, last_seen, content_hash, text, last_success)"
+                     " values ('p1-cs', ?, 'faculty', 'now', 'now', 'h', 'Ada Lovelace is a full professor of computing.', '2027-01-20T06:00:00+00:00')", (url,))
+    store_claims(conn, url, "h", "p1-cs", [{"kind": "professor", "subject": "Ada Lovelace", "field": "title",
+                 "value": "full professor", "quote": "Ada Lovelace is a full professor of computing."}], "gemini")
+    verify(conn)
+    [ada] = build(conn, NOW)["professors"]
+    assert set(ada["fields"]) == {"areas", "title"}
+
+
+def test_campus_names(tmp_path):
+    conn = connect(tmp_path / "m.db")
+    with conn:
+        for i, (name, url) in enumerate((("Arizona State University Campus Immersion", "https://www.asu.edu/"),
+                                         ("Arizona State University Digital Immersion", "https://www.asu.edu/"),
+                                         ("University of Chicago", "https://www.uchicago.edu/")), 1):
+            conn.execute("insert into institutions values (?, ?, 'US', ?, 't', 'yes', 'A', 'TX', 'now')", (f"ipeds:{i}", name, url))
+            conn.execute("insert into programs (id, institution_id, department, program, start_urls, scope, override, source, degrees)"
+                         " values (?, ?, 'Computer Science', 'CS', '[]', '[]', 1, 't', '[]')", (f"p{i}-cs", f"ipeds:{i}"))
+    got = csrankings.match_institutions(conn, {
+        "Arizona State University": {"homepage": "https://scai.engineering.asu.edu/"},
+        "University of Chicago": {"homepage": "https://computerscience.uchicago.edu/"},
+        "TTI Chicago": {"homepage": "https://ttic.uchicago.edu"}})
+    assert got == {"Arizona State University": "p1-cs", "University of Chicago": "p3-cs"}

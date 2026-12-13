@@ -13,6 +13,7 @@ import os
 import re
 import sys
 import time
+import unicodedata
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
@@ -22,10 +23,15 @@ from gradcrawl.manifest import DEFAULT_DB, connect
 API = "https://api.openalex.org"
 PAPERS = 3
 REFRESH_DAYS = 30
+SUFFIXES = {"jr", "sr", "ii", "iii", "iv"}
 
 
 def norm(name: str) -> list[str]:
-    return [w for w in re.sub(r"[^a-z\s-]", " ", name.lower()).replace("-", " ").split() if len(w) > 1]
+    """Name words for comparing people: accents and Jr/III dropped, and initials too unless only one word is left."""
+    plain = "".join(ch for ch in unicodedata.normalize("NFKD", name.lower()) if not unicodedata.combining(ch))
+    words = [w for w in re.sub(r"[^a-z\s-]", " ", plain).replace("-", " ").split() if w not in SUFFIXES]
+    full = [w for w in words if len(w) > 1]
+    return full if len(full) > 1 else words  # "C. R. Ramakrishnan" and "I. V. Ramakrishnan" are two people
 
 
 def same_person(ours: str, theirs: str) -> bool:

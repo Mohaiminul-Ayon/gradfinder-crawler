@@ -44,6 +44,15 @@ AREAS = {
     "Economics and computation": ("ec", "wine"), "Human-computer interaction": ("chiconf", "ubicomp", "uist"),
     "Robotics": ("icra", "iros", "rss"), "Visualization": ("vis", "vr"), "Computer science education": ("sigcse",),
 }
+# CSRankings affiliations whose campus the web domain and name can't tell us (None: not one of our universities)
+CAMPUS = {
+    "Arizona State University": "Arizona State University Campus Immersion",
+    "CUNY": "CUNY Graduate School and University Center",
+    "Indiana University": "Indiana University-Bloomington",
+    "Rutgers University": "Rutgers University-New Brunswick",
+    "University of Minnesota": "University of Minnesota-Twin Cities",
+    "TTI Chicago": None,  # its own institute, on a uchicago.edu address
+}
 AREA_OF = {v: a for a, venues in AREAS.items() for v in venues}
 
 
@@ -108,6 +117,9 @@ def match_institutions(conn, institutions: dict) -> dict:
     by_name = {norm_inst(r["name"]): r["program_id"] for r in ours if r["program_id"]}
     out = {}
     for aff, r in institutions.items():
+        if aff in CAMPUS:
+            out[aff] = by_name.get(norm_inst(CAMPUS[aff] or ""))
+            continue
         host = urlsplit((r.get("homepage") or "").strip()).hostname or ""
         program = by_domain.get(domain_of(host)) if host.endswith(".edu") else None
         out[aff] = program or by_name.get(norm_inst(aff))
