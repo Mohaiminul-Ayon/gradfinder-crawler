@@ -14,7 +14,7 @@ their quotes, source URLs and check times; the snapshot is validated before it i
 import argparse
 import json
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
@@ -131,9 +131,18 @@ def build(conn, now: datetime | None = None) -> dict:
 
     professors = defaultdict(lambda: {"fields": {}})
     pages_of = defaultdict(set)
+    names_of = defaultdict(dict)  # spellings of one person's name ("Matthew Green", "Matthew D. Green"), in order
+    ours = {}  # person → their key, so each person is one card
+
+    def key_of(program_id, name):
+        words = norm(name) or [name]
+        key = ours.setdefault((program_id, words[0], words[-1]), (program_id, name))
+        names_of[key][name] = None
+        return key
+
     for c in conn.execute("select * from claims where status = 'verified' and kind = 'professor' order by id"):
-        key = (c["program_id"], c["subject"])
-        professors[key].update(program_id=c["program_id"], name=c["subject"], source=c["url"])
+        key = key_of(c["program_id"], c["subject"])
+        professors[key].update(program_id=c["program_id"], name=key[1], source=c["url"])
         professors[key]["fields"][c["field"]] = evidence(c)
         pages_of[key].add(c["url"])
     on_page = defaultdict(set)  # page → professors whose facts came from it
@@ -143,14 +152,16 @@ def build(conn, now: datetime | None = None) -> dict:
     for key, prof in professors.items():
         prof["links"] = {}
         for u in sorted(pages_of[key]):
-            rows = conn.execute("select href, text, kind from page_links where program_id = ? and url = ?", (key[0], u))
-            for k, v in links.for_professor(rows, key[1], single=len(on_page[(key[0], u)]) == 1).items():
-                prof["links"].setdefault(k, v)
+            rows = conn.execute("select href, text, kind from page_links where program_id = ? and url = ?", (key[0], u)).fetchall()
+            for name in names_of[key]:
+                for k, v in links.for_professor(rows, name, single=len(on_page[(key[0], u)]) == 1).items():
+                    prof["links"].setdefault(k, v)
+    shared = Counter((key[0], v) for key, prof in professors.items() for k, v in prof["links"].items() if k != "page")
+    for key, prof in professors.items():  # one "website" given to several people is a shared lab's, not theirs
+        prof["links"] = {k: v for k, v in prof["links"].items() if k == "page" or shared[(key[0], v)] == 1}
     # CSRankings: links and areas for professors we have, and the ones our crawl hasn't reached yet
-    person = lambda program_id, name: (program_id, norm(name)[0], norm(name)[-1]) if norm(name) else None
-    ours = {person(*key): key for key in professors}
     for r in conn.execute("select * from csrankings_faculty order by program_id, name"):
-        key = ours.get(person(r["program_id"], r["name"])) or (r["program_id"], r["name"])
+        key = key_of(r["program_id"], r["name"])
         prof = professors[key]
         if "name" not in prof:  # not on the faculty pages we've read
             prof.update(program_id=r["program_id"], name=r["name"], source=None, links={})
@@ -161,7 +172,8 @@ def build(conn, now: datetime | None = None) -> dict:
         prof["csrankings"] = {"areas": json.loads(r["areas"])}
     papers = {(r["program_id"], r["name"]): r for r in conn.execute("select * from professor_papers")}
     for key, prof in professors.items():
-        pp = papers.get(key)
+        found = [papers[(key[0], n)] for n in names_of[key] if (key[0], n) in papers]
+        pp = next((r for r in found if r["author_id"]), None)
         prof["papers"] = json.loads(pp["papers"]) if pp else []
         if pp and pp["author_id"]:
             prof["links"]["openalex"] = f"https://openalex.org/{pp['author_id']}"
