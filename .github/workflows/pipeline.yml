@@ -155,3 +155,15 @@ jobs:
             commit -qm "pipeline run ${GITHUB_RUN_ID}: $(date -u +%FT%TZ)"
           # one commit, replaced each run, so the database never piles up in history
           git push -q -f "https://x-access-token:${TOKEN}@github.com/${DATA_REPO}.git" pipeline-data
+
+      - name: Put the new site online (Vercel)
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          [ -n "$VERCEL_TOKEN" ] && [ -n "$VERCEL_PROJECT_ID" ] || { echo "Vercel isn't set up yet; skipped."; exit 0; }
+          # a plain folder upload to the GradFinder project only; the older app has its own project
+          cp -r ../app/site "$RUNNER_TEMP/gradfinder"
+          cd "$RUNNER_TEMP/gradfinder"
+          npx --yes vercel@69.1.0 deploy --prod --yes --token="$VERCEL_TOKEN"
