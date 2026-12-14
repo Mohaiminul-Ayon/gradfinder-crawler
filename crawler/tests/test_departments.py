@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-from gradcrawl.departments import build, cs_degrees, main
+from gradcrawl.departments import add_extra, build, cs_degrees, main
 from gradcrawl.manifest import connect, import_directory, load_seeds, read_directory
 
 BETA = {"programs": [{
@@ -71,8 +71,24 @@ def test_cli(tmp_path, capsys):
     conn.close()
     cohort = tmp_path / "cohort.json"
     cohort.write_text(json.dumps(BETA))
-    assert main(["--completions", "tests/fixtures/c_sample.csv", "--cohort", str(cohort), "--db", str(db)]) == 0
+    extra = tmp_path / "extra.json"
+    extra.write_text(json.dumps({"approved": "t", "programs": []}))
+    assert main(["--completions", "tests/fixtures/c_sample.csv", "--cohort", str(cohort), "--extra", str(extra), "--db", str(db)]) == 0
     assert json.loads(capsys.readouterr().out)["departments"] == 3
+
+
+def test_extra_universities_are_added_once_and_replace_nothing(tmp_path):
+    conn = connect(tmp_path / "m.db")
+    import_directory(conn, read_directory("tests/fixtures/hd_sample.csv"), source="IPEDS fixture")
+    build(conn, {"100001": {"phd"}}, BETA)
+    extra = {"approved": "t", "programs": [
+        {"id": "u100002-cs", "institution_id": "ipeds:100002", "degrees": ["ms", "phd"], "phd_awards": 3, "department_page": "https://cs.beta.edu/"},
+        {"id": "u100001-cs", "institution_id": "ipeds:100001", "degrees": ["phd"]}]}  # already has a program
+    assert add_extra(conn, extra) == 1 and add_extra(conn, extra) == 0
+    rows = {r["id"]: r["program"] for r in conn.execute("select id, program from programs")}
+    assert set(rows) == {"alpha-cs", "u100002-cs"} and rows["u100002-cs"] == "Computer Science (PhD, MS)"
+    with pytest.raises(ValueError, match="approved"):
+        add_extra(conn, {"programs": []})
 
 
 def test_beta_cohort_still_exactly_five():

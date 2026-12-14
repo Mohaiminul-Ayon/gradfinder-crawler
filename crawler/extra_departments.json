@@ -1,0 +1,13 @@
+{
+  "approved": "Universities whose CS degrees IPEDS files under another code (14.0901 Computer Engineering, 14.0903) or with no awards that year; CS department and degrees checked 2026-12-14",
+  "programs": [
+    {"id": "u204796-cs", "institution_id": "ipeds:204796", "degrees": ["ms", "phd"], "phd_awards": 23, "department_page": "https://cse.osu.edu/"},
+    {"id": "u152080-cs", "institution_id": "ipeds:152080", "degrees": ["ms", "phd"], "phd_awards": 28, "department_page": "https://cse.nd.edu/"},
+    {"id": "u129020-cs", "institution_id": "ipeds:129020", "degrees": ["ms", "phd"], "phd_awards": 10, "department_page": "https://computing.engineering.uconn.edu/"},
+    {"id": "u110404-cs", "institution_id": "ipeds:110404", "degrees": ["phd"], "phd_awards": 0, "department_page": "https://www.cms.caltech.edu/academics/grad/grad_cs"},
+    {"id": "u445188-cs", "institution_id": "ipeds:445188", "degrees": ["ms", "phd"], "phd_awards": 13, "department_page": "https://eecs.ucmerced.edu/"},
+    {"id": "u100858-cs", "institution_id": "ipeds:100858", "degrees": ["ms", "phd"], "phd_awards": 17, "department_page": "https://eng.auburn.edu/csse/"},
+    {"id": "u122931-cs", "institution_id": "ipeds:122931", "degrees": ["ms", "phd"], "phd_awards": 4, "department_page": "https://www.scu.edu/engineering/academic-programs/department-of-computer-engineering/"},
+    {"id": "u157289-cs", "institution_id": "ipeds:157289", "degrees": ["ms", "phd"], "phd_awards": 8, "department_page": "https://engineering.louisville.edu/academics/departments/computer/"}
+  ]
+}
