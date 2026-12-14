@@ -1,11 +1,15 @@
 """All US Computer Science departments, from IPEDS completions (MVP scope v2).
 
     uv run python -m gradcrawl.departments --completions data/ipeds/C2024_a.csv
+    uv run python -m gradcrawl.departments          # only add the extra universities that are missing
 
 A university is in if, in the completions year, it awarded at least one research doctorate (AWLEVEL 17)
 or master's (AWLEVEL 7) as a first major in a core CS code. Each becomes one program that starts at the
 university homepage with whole-institution scope; the hand-reviewed beta cohort (cohort.json) keeps its
 approved exact start pages. Replaces the programs table; institutions must already be imported.
+
+extra_departments.json lists universities that teach CS but report it under another code; they are added
+after the list is built, and by every pipeline run, so the stored list gets them without a rebuild.
 """
 
 import argparse
@@ -79,18 +83,36 @@ def build(conn, degrees: dict[str, set[str]], cohort: dict, pages: dict | None =
     }
 
 
+def add_extra(conn, extra: dict) -> int:
+    """Add the approved extra universities that have no program yet; returns how many were added."""
+    if not extra.get("approved"):
+        raise ValueError("extra departments need an 'approved' note")
+    have = {r["institution_id"] for r in conn.execute("select institution_id from programs")}
+    names = {"phd": "PhD", "ms": "MS"}
+    new = [{**p, "department": "Computer Science",
+            "program": "Computer Science (" + ", ".join(names[d] for d in ("phd", "ms") if d in p["degrees"]) + ")"}
+           for p in extra["programs"] if p["institution_id"] not in have]
+    if new:
+        apply_cohort(conn, {"programs": new}, exact_size=None, replace=False)
+    return len(new)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--completions", required=True)
+    ap.add_argument("--completions", help="IPEDS completions CSV; without it only the extra universities are added")
     ap.add_argument("--cohort", default=str(CRAWLER_DIR / "cohort.json"))
     ap.add_argument("--pages", default=str(CRAWLER_DIR / "department_pages.json"))
+    ap.add_argument("--extra", default=str(CRAWLER_DIR / "extra_departments.json"))
     ap.add_argument("--db", default=str(DEFAULT_DB))
     args = ap.parse_args(argv)
-    pages = json.loads(Path(args.pages).read_text(encoding="utf-8")) if Path(args.pages).exists() else None
-    text = Path(args.completions).read_bytes().decode("utf-8-sig", errors="replace")
-    report = build(connect(args.db), cs_degrees(csv.DictReader(text.splitlines())),
-                   json.loads(Path(args.cohort).read_text(encoding="utf-8")), pages,
-                   phd_awards(csv.DictReader(text.splitlines())))
+    conn, report = connect(args.db), {}
+    if args.completions:
+        pages = json.loads(Path(args.pages).read_text(encoding="utf-8")) if Path(args.pages).exists() else None
+        text = Path(args.completions).read_bytes().decode("utf-8-sig", errors="replace")
+        report = build(conn, cs_degrees(csv.DictReader(text.splitlines())),
+                       json.loads(Path(args.cohort).read_text(encoding="utf-8")), pages,
+                       phd_awards(csv.DictReader(text.splitlines())))
+    report["extra_added"] = add_extra(conn, json.loads(Path(args.extra).read_text(encoding="utf-8")))
     print(json.dumps(report, indent=2))
     return 0
 

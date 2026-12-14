@@ -270,9 +270,10 @@ def import_directory(conn: sqlite3.Connection, rows: list[dict], source: str) ->
     return report
 
 
-def apply_cohort(conn: sqlite3.Connection, cohort: dict, exact_size: int | None = COHORT_SIZE) -> Seeds:
+def apply_cohort(conn: sqlite3.Connection, cohort: dict, exact_size: int | None = COHORT_SIZE, replace: bool = True) -> Seeds:
     """Validate programs against imported institutions and store them. The hand-picked beta cohort must be
-    exactly COHORT_SIZE; the generated all-US list (gradcrawl.departments) passes exact_size=None."""
+    exactly COHORT_SIZE; the generated all-US list (gradcrawl.departments) passes exact_size=None.
+    replace=False adds to the programs already stored instead of replacing them."""
     programs = cohort.get("programs") or []
     institutions = {p.get("institution_id") for p in programs}
     if exact_size is not None and (len(programs) != exact_size or len(institutions) != exact_size):
@@ -305,7 +306,8 @@ def apply_cohort(conn: sqlite3.Connection, cohort: dict, exact_size: int | None 
         })
     seeds = Seeds(depts)  # same checks the spider relies on: required fields, HTTPS, start inside scope
     with conn:
-        conn.execute("delete from programs")
+        if replace:
+            conn.execute("delete from programs")
         conn.executemany(
             "insert into programs (id, institution_id, department, program, start_urls, scope, override, source, degrees,"
             " phd_awards) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",

@@ -92,6 +92,9 @@ jobs:
           # keep the last good snapshot if this run fails before publishing
           cp ../data-repo/site/data/snapshot.json ../app/site/data/ 2>/dev/null || true
 
+      - name: Add approved universities missing from the list
+        run: uv run --frozen python -m gradcrawl.departments --db "$DB"
+
       - name: Discover pages
         if: github.event.schedule == '0 20 * * 0' || inputs.discover
         run: uv run --frozen scrapy crawl discover -a db="$DB" -s CLOSESPIDER_TIMEOUT=9000 -s LOG_LEVEL=WARNING
