@@ -129,6 +129,11 @@ jobs:
         continue-on-error: true # extra source; a download problem must not stop publishing
         run: uv run --frozen python -m gradcrawl.csrankings --db "$DB"
 
+      - name: Active NSF grants of our professors (weekly; skips when recent)
+        if: env.MODE == 'daily'
+        continue-on-error: true # extra source; a download problem must not stop publishing
+        run: uv run --frozen python -m gradcrawl.nsf --db "$DB"
+
       - name: Recent papers for professors (OpenAlex)
         if: env.MODE == 'daily'
         continue-on-error: true # papers are extra; a lookup problem must not stop publishing
