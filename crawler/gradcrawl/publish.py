@@ -177,6 +177,12 @@ def build(conn, now: datetime | None = None) -> dict:
         prof["papers"] = json.loads(pp["papers"]) if pp else []
         if pp and pp["author_id"]:
             prof["links"]["openalex"] = f"https://openalex.org/{pp['author_id']}"
+    nsf = {(r["program_id"], r["name"]): r for r in conn.execute("select * from nsf_grants")}
+    for key, prof in professors.items():  # active NSF grants: public award records, not the university's page
+        g = next((nsf[(key[0], n)] for n in names_of[key] if (key[0], n) in nsf), None)
+        if g:
+            prof["nsf"] = {"email": g["email"], "grants": [
+                {**x, "url": f"https://www.nsf.gov/awardsearch/showAward?AWD_ID={x['id']}"} for x in json.loads(g["grants"])]}
 
     sources = {s["id"]: s for s in conn.execute("select id, name, org from scholarship_sources")}
     sch_apply = defaultdict(list)  # an award's own application pages
@@ -204,6 +210,7 @@ def build(conn, now: datetime | None = None) -> dict:
                         for p in programs),
             "professors": len(professors), "scholarships": len(scholarships),
             "professors_from_csrankings": sum("csrankings" in p for p in professors.values()),
+            "professors_with_nsf_grants": sum("nsf" in p for p in professors.values()),
         },
     }
     validate(snapshot)

@@ -104,8 +104,8 @@ def faculty(files: dict, since: int) -> list[dict]:
     return list(best.values())
 
 
-def match_institutions(conn, institutions: dict) -> dict:
-    """CSRankings affiliation → our program, by the university's web domain, else by name."""
+def programs_by_domain(conn) -> tuple[dict, dict]:
+    """Our CS programs by the university's web domain (only domains no other university shares), and by name."""
     ours = conn.execute(
         "select i.id, i.name, i.start_url, (select p.id from programs p where p.institution_id = i.id"
         "  order by p.department like '%computer science%' desc, p.id limit 1) as program_id from institutions i").fetchall()
@@ -115,6 +115,12 @@ def match_institutions(conn, institutions: dict) -> dict:
             domains[domain_of(urlsplit(r["start_url"]).hostname or "")].add(r["program_id"])
     by_domain = {d: next(iter(p)) for d, p in domains.items() if len(p) == 1}  # campuses sharing a domain: use the name
     by_name = {norm_inst(r["name"]): r["program_id"] for r in ours if r["program_id"]}
+    return by_domain, by_name
+
+
+def match_institutions(conn, institutions: dict) -> dict:
+    """CSRankings affiliation → our program, by the university's web domain, else by name."""
+    by_domain, by_name = programs_by_domain(conn)
     out = {}
     for aff, r in institutions.items():
         if aff in CAMPUS:

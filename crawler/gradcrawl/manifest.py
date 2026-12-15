@@ -117,6 +117,14 @@ create table if not exists csrankings_faculty (  -- from CSRankings (not from th
   fetched_at text not null,
   primary key (program_id, name)
 );
+create table if not exists nsf_grants        -- active NSF research grants of our professors (public award records)
+  (program_id text not null,
+  name text not null,                        -- the professor's name as we have it
+  email text,                                -- as given in the grant record
+  grants text not null,                      -- JSON [{id, title, ends}], latest end first
+  fetched_at text not null,
+  primary key (program_id, name)
+);
 create table if not exists professor_papers (  -- recent work from OpenAlex (not from the university's page)
   program_id text not null,
   name text not null,
