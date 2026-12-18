@@ -5,7 +5,7 @@ import json
 
 import pytest
 
-from gradcrawl.departments import add_extra, build, cs_degrees, main
+from gradcrawl.departments import add_extra, build, cs_degrees, main, set_pages
 from gradcrawl.manifest import connect, import_directory, load_seeds, read_directory
 
 BETA = {"programs": [{
@@ -53,6 +53,20 @@ def test_department_page_is_an_extra_start(tmp_path):
         build(conn, degrees(), BETA, {"approved": "t", "pages": {"ipeds:100002": "https://beta.evil.com/"}})
     with pytest.raises(ValueError, match="approved"):
         build(conn, degrees(), BETA, {"pages": {"ipeds:100002": "https://cs.beta.edu/"}})
+
+
+def test_department_pages_reach_stored_programs_once(tmp_path):
+    db = tmp_path / "m.db"
+    conn = connect(db)
+    import_directory(conn, read_directory("tests/fixtures/hd_sample.csv"), source="IPEDS fixture")
+    build(conn, degrees(), BETA)
+    two = ["https://cs.beta.edu/", "https://www.beta.edu/grad/ms-cs"]
+    pages = {"approved": "t", "pages": {"ipeds:100002": two, "ipeds:100001": "https://cs.alpha.edu/"}}
+    assert set_pages(conn, pages) == 1 and set_pages(conn, pages) == 0  # alpha's approved start pages stay
+    seeds = {d["id"]: d["start_urls"] for d in load_seeds(db).depts}
+    assert seeds["u100002-cs"] == [*two, "https://www.beta.edu/"] and seeds["alpha-cs"] == ["https://cs.alpha.edu/phd/"]
+    with pytest.raises(ValueError, match="outside scope"):
+        set_pages(conn, {"approved": "t", "pages": {"ipeds:100002": "https://beta.evil.com/"}})
 
 
 def test_rebuild_is_idempotent(tmp_path):

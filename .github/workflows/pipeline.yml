@@ -1,21 +1,21 @@
 name: Pipeline
 
-# Crawl first, read slowly. Three times a day a crawl run adds new universities one at a time (most CS PhD
-# graduates first), finding and fetching their pages for up to ~4.5 h without using Gemini. Once a day the
-# daily run rechecks every known page and lets Gemini read queued pages, most useful first, until the day's
-# quota is used. Weekly (Sunday) or on demand: rediscover pages first. Every run verifies and publishes.
+# Crawl first, read slowly. Three times a day a crawl run takes universities that have no admissions facts yet (most
+# CS PhD graduates first, at most every two weeks each), finding and fetching their pages for up to ~4.5 h without
+# using Gemini. Once a day the daily run rechecks every known page and lets Gemini read queued pages, most useful
+# first, until the day's quota is used. Weekly (Sunday) or on demand: rediscover pages first. Every run verifies and publishes.
 # This repository is public so Actions minutes are free; the data is not. manifest.db and the published site
 # are read from and written to the private data repository (vars.DATA_REPO, branch pipeline-data) with
 # secrets.DATA_REPO_TOKEN, and never uploaded here: no artifacts, and logs only show counts and public URLs.
 on:
   schedule:
     - cron: "30 0 * * *" # daily: refresh + Gemini, 06:30 Bangladesh time
-    - cron: "15 6,12,18 * * *" # crawl new universities (no Gemini)
+    - cron: "15 6,12,18 * * *" # crawl universities without facts (no Gemini)
     - cron: "0 20 * * 0" # weekly rediscovery, Monday 02:00 Bangladesh time
   workflow_dispatch:
     inputs:
       mode:
-        description: daily (refresh + Gemini) or crawl (add new universities, no Gemini)
+        description: daily (refresh + Gemini) or crawl (universities without admissions facts, no Gemini)
         type: choice
         options: [daily, crawl]
         default: daily
@@ -92,7 +92,7 @@ jobs:
           # keep the last good snapshot if this run fails before publishing
           cp ../data-repo/site/data/snapshot.json ../app/site/data/ 2>/dev/null || true
 
-      - name: Add approved universities missing from the list
+      - name: Add approved universities and CS department pages
         run: uv run --frozen python -m gradcrawl.departments --db "$DB"
 
       - name: Discover pages
@@ -115,11 +115,11 @@ jobs:
         if: env.MODE == 'daily' && env.GEMINI_API_KEY != ''
         run: uv run --frozen python -m gradcrawl.extract --db "$DB" run --minutes 180  # prints counts only; claims stay in the private data repo
 
-      - name: Crawl new universities, one at a time (no Gemini)
+      - name: Crawl universities without admissions facts, ten side by side (no Gemini)
         if: env.MODE == 'crawl'
         timeout-minutes: 290
         continue-on-error: true # a stuck university must not cost the run's save
-        run: uv run --frozen python -m gradcrawl.next --db "$DB" --no-extract --minutes 270 --count 1000
+        run: uv run --frozen python -m gradcrawl.next --db "$DB" --no-extract --together 10 --discover-minutes 25 --minutes 230 --count 1000
 
       - name: Verify claims
         run: uv run --frozen python -m gradcrawl.verify --db "$DB" run

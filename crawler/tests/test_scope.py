@@ -1,7 +1,7 @@
 import pytest
 
-from gradcrawl.classify import classify, is_hub, is_skipped
-from gradcrawl.scope import Seeds, normalize
+from gradcrawl.classify import classify, crawl_value, is_hub, is_skipped
+from gradcrawl.scope import Seeds, department_sites, normalize, on_site
 
 SEED = {
     "id": "x-cs", "institution": "X", "department": "CS", "country": "US", "program": "PhD",
@@ -78,7 +78,7 @@ def test_archive_pages_skipped():
 
 def test_admissions_tag_ignores_generic_applications():
     assert classify("https://x.edu/cca/", "Certificate in Computing Applications") == []
-    assert classify("https://x.edu/graduate-studies/phd-application-requirements") == ["admissions", "phd"]
+    assert classify("https://x.edu/graduate-studies/phd-application-requirements") == ["admissions", "grad", "phd"]
     assert classify("https://x.edu/grad/how-to-apply") == ["admissions"]
 
 
@@ -87,3 +87,18 @@ def test_facet_queries_detected():
     assert is_facet("field_people_research_target_id=2110")
     assert is_facet("page=2") and is_facet("sort=name&x=1") and is_facet("a=1&q=phd")
     assert not is_facet("") and not is_facet("id=phd-program")
+
+
+def test_department_on_a_shared_host_owns_only_its_folder():
+    sites = department_sites(["https://cs.x.edu/", "https://www.y.edu/eng/cs/index.html", "https://z.edu/grad/ms-cs"])
+    assert all(on_site(u, sites) for u in ("https://cs.x.edu/grad/apply", "https://y.edu/eng/cs", "https://www.y.edu/eng/cs/phd",
+                                           "https://z.edu/grad/ms-cs/"))
+    assert not any(on_site(u, sites) for u in ("https://www.y.edu/eng/civil/phd", "https://www.y.edu/eng/cse", "https://z.edu/grad/"))
+
+
+# Admissions before degree pages, faculty lists before single professors, news last
+def test_crawl_value_order():
+    order = ["https://cs.x.edu/grad/admissions", "https://cs.x.edu/graduate/phd", "https://cs.x.edu/people/faculty",
+             "https://cs.x.edu/about", "https://cs.x.edu/people/faculty/jane-doe", "https://cs.x.edu/news/phd-funding"]
+    values = [crawl_value(u) for u in order]
+    assert values == sorted(values, reverse=True) and len(set(values)) == len(values)

@@ -1,5 +1,5 @@
 {
-  "approved": "Official CS department homepages, checked reachable 2026-12-08; added as extra start pages inside each university's own domain",
+  "approved": "Official CS department and CS degree pages, checked reachable and about computer science (first 19 on 2026-12-08, the rest 2026-12-18); added as extra start pages inside each university's own domain",
   "pages": {
     "ipeds:166683": "https://www.eecs.mit.edu/",
     "ipeds:145637": "https://siebelschool.illinois.edu/",
@@ -19,6 +19,359 @@
     "ipeds:190415": "https://www.cs.cornell.edu/",
     "ipeds:240444": "https://www.cs.wisc.edu/",
     "ipeds:228778": "https://www.cs.utexas.edu/",
-    "ipeds:190150": "https://www.cs.columbia.edu/"
+    "ipeds:190150": "https://www.cs.columbia.edu/",
+    "ipeds:100706": "https://www.uah.edu/science/departments/computer-science",
+    "ipeds:100751": "https://cs.ua.edu/",
+    "ipeds:100830": [
+      "https://www.aum.edu/aum-computer-science/",
+      "https://www.aum.edu/degree/computer-science-ms/"
+    ],
+    "ipeds:102368": "https://www.troy.edu/academics/academic-programs/applied-computer-science.html",
+    "ipeds:102614": "https://www.cs.uaf.edu/",
+    "ipeds:104151": "https://scai.engineering.asu.edu/",
+    "ipeds:104179": "https://cs.arizona.edu/",
+    "ipeds:104717": "https://www.gcu.edu/degree-programs/ms-computer-science",
+    "ipeds:105330": "https://nau.edu/school-informatics-computing-cyber-systems/",
+    "ipeds:106245": "https://ualr.edu/computerinformationsciences/",
+    "ipeds:106397": "https://engineering.uark.edu/electrical-engineering-computer-science/",
+    "ipeds:106412": [
+      "https://uapb.edu/dept/mathematics-and-computer-science/",
+      "https://uapb.edu/academics/sas/uapb-master-of-science-in-computer-science-and-technology/"
+    ],
+    "ipeds:110422": "https://csc.calpoly.edu/",
+    "ipeds:110510": "https://www.csusb.edu/cse",
+    "ipeds:110556": "https://csm.fresnostate.edu/csci/",
+    "ipeds:110565": "https://www.fullerton.edu/ecs/cs/",
+    "ipeds:110574": "https://www.csueastbay.edu/cs/",
+    "ipeds:110583": "https://www.csulb.edu/college-of-engineering/computer-engineering-computer-science",
+    "ipeds:110592": "https://www.calstatela.edu/ecst/cs",
+    "ipeds:110608": "https://www.csun.edu/engineering-computer-science/computer-science",
+    "ipeds:110617": "https://www.csus.edu/college/engineering-computer-science/computer-science/",
+    "ipeds:110644": "https://www.ucdavis.edu/graduate-programs/computer-science",
+    "ipeds:110653": "https://ics.uci.edu/",
+    "ipeds:110662": "https://www.cs.ucla.edu/",
+    "ipeds:110671": "https://www1.cs.ucr.edu/",
+    "ipeds:110705": "https://www.cs.ucsb.edu/",
+    "ipeds:110714": "https://engineering.ucsc.edu/departments/computer-science-and-engineering/",
+    "ipeds:118888": "https://oakland.northeastern.edu/areas-of-study/computer-science/",
+    "ipeds:119605": "https://www.nu.edu/programs/doctor-of-philosophy-degree-in-technology-management/computer-science-phd-tm/",
+    "ipeds:119678": "https://nps.edu/web/cs",
+    "ipeds:120166": "https://www.sfbu.edu/programs/master-science-computer-science-mscs",
+    "ipeds:120883": "https://www.pacific.edu/aboutcomputerscience",
+    "ipeds:122409": "https://cs.sdsu.edu/",
+    "ipeds:122612": "https://myusf.usfca.edu/arts-sciences/computer-science",
+    "ipeds:122728": "https://jessup.edu/academics/majors-programs/graduate/master-of-science-in-computer-science/",
+    "ipeds:122755": "https://www.sjsu.edu/cs/",
+    "ipeds:126580": "https://www.uccs.edu/academics/programs/computer-science-ms",
+    "ipeds:126614": [
+      "https://www.colorado.edu/academics/grad-computer-science",
+      "https://online.colorado.edu/computer-science-ms"
+    ],
+    "ipeds:126775": "https://cs.mines.edu/",
+    "ipeds:126818": "https://compsci.colostate.edu/",
+    "ipeds:127060": "https://www.du.edu/cse",
+    "ipeds:127918": "https://www.regis.edu/academics/colleges-and-schools/anderson/computer-science-information-systems",
+    "ipeds:130253": [
+      "https://www.sacredheart.edu/academics/colleges--schools/school-of-computing-and-engineering/",
+      "https://www.sacredheart.edu/graduate-programs/master-of-computer-science/"
+    ],
+    "ipeds:130493": [
+      "https://inside.southernct.edu/computer-science",
+      "https://www.southernct.edu/academics/programs/computer-science-ms"
+    ],
+    "ipeds:130697": "https://www.wesleyan.edu/mathcs/",
+    "ipeds:130794": "https://engineering.yale.edu/academic-study/departments/computer-science",
+    "ipeds:130943": "https://www.cis.udel.edu/",
+    "ipeds:131283": "https://www.catholic.edu/academic-programs/engineering-physics-computing/computer-science",
+    "ipeds:131399": "https://www.udc.edu/seas/computer-science/",
+    "ipeds:131520": "https://cea.howard.edu/academics/departments/department-electrical-engineering-and-computer-science",
+    "ipeds:132903": "https://www.cs.ucf.edu/",
+    "ipeds:133553": [
+      "https://erau.edu/academics/colleges/daytona-beach-college-of-engineering/electrical-engineering-and-computer-science",
+      "https://erau.edu/degrees/master/computer-science"
+    ],
+    "ipeds:133951": "https://www.cis.fiu.edu/",
+    "ipeds:134097": "https://www.cs.fsu.edu/",
+    "ipeds:134130": "https://cise.ufl.edu/",
+    "ipeds:135726": "https://csc.as.miami.edu/",
+    "ipeds:136215": "https://computing.nova.edu/",
+    "ipeds:137351": "https://www.usf.edu/ai-cybersecurity-computing/index.aspx",
+    "ipeds:139366": "https://www.columbusstate.edu/computer-science/",
+    "ipeds:139658": "https://computerscience.emory.edu/",
+    "ipeds:139931": "https://www.georgiasouthern.edu/degrees/phd-in-applied-computing",
+    "ipeds:139959": "https://cs.uga.edu/",
+    "ipeds:141334": "https://www.westga.edu/cs/",
+    "ipeds:142115": "https://www.boisestate.edu/coen-cs/",
+    "ipeds:142276": "https://www.isu.edu/cs/",
+    "ipeds:142285": "https://www.uidaho.edu/engineering/academics/computer-science",
+    "ipeds:143358": "https://www.bradley.edu/academics/programs/computer-science/",
+    "ipeds:144050": "https://cs.uchicago.edu/",
+    "ipeds:144351": "https://www.cuchicago.edu/academics/colleges/college-of-health-science--technology/division-of-natural-math--computer-sciences/computer-science-ms/",
+    "ipeds:145336": "https://www.govst.edu/computer-science-ms-catalog",
+    "ipeds:145600": "https://cs.uic.edu/graduate/",
+    "ipeds:146719": "https://www.luc.edu/cs/",
+    "ipeds:147703": "https://www.niu.edu/clas/computer-science/",
+    "ipeds:147767": "https://www.mccormick.northwestern.edu/computer-science/",
+    "ipeds:147776": "https://www.neiu.edu/academics/colleges-departments/business-and-technology/departments/computer-science",
+    "ipeds:148487": "https://www.roosevelt.edu/programs/masters-computer-science-ms",
+    "ipeds:148654": "https://www.uis.edu/csc",
+    "ipeds:149222": "https://soc.siu.edu/index.php",
+    "ipeds:149231": "https://www.siue.edu/engineering/computer-science/",
+    "ipeds:149772": "https://www.wiu.edu/cbt/computer_science/",
+    "ipeds:151102": "https://www.pfw.edu/etcs/computer-science",
+    "ipeds:151324": "https://www.indianastate.edu/academics/academic-program-finder/computer-science-ms",
+    "ipeds:153658": "https://cs.uiowa.edu/",
+    "ipeds:153861": [
+      "https://www.miu.edu/computer-science",
+      "https://www.miu.edu/ms-in-computer-science"
+    ],
+    "ipeds:155317": "https://eecs.ku.edu/",
+    "ipeds:156620": "https://www.eku.edu/stem/computer-science-and-information-technology/",
+    "ipeds:157085": "https://cs.engr.uky.edu/",
+    "ipeds:157951": "https://www.wku.edu/cs/",
+    "ipeds:159391": "https://lsu.edu/eng/eecs/",
+    "ipeds:160658": [
+      "https://louisiana.edu/computinginformatics",
+      "https://louisiana.edu/graduateschool/admission-related-information-computer-science-and-computer-engineering"
+    ],
+    "ipeds:161253": "https://umaine.edu/scis/",
+    "ipeds:162061": "https://www.captechu.edu/fields-of-study/computer-science-data-science-and-quantum-computing",
+    "ipeds:162760": "https://www.hood.edu/academics/departments/department-computer-science-information-technology",
+    "ipeds:163268": "https://www.csee.umbc.edu/",
+    "ipeds:163453": "https://www.morgan.edu/scmns/computerscience",
+    "ipeds:164988": "https://www.bu.edu/cs/",
+    "ipeds:165024": [
+      "https://www.bridgew.edu/department/computer-science",
+      "https://www.bridgew.edu/academics/programs-graduate/computer-science-ms"
+    ],
+    "ipeds:165334": "https://www.clarku.edu/programs/masters/computer-science-ms/",
+    "ipeds:165820": [
+      "https://www.fitchburgstate.edu/academics/academic-schools/school-business-and-technology/computer-science-department",
+      "https://www.fitchburgstate.edu/academics/programs/computer-science-ms"
+    ],
+    "ipeds:166027": "https://seas.harvard.edu/computer-science",
+    "ipeds:166513": "https://www.uml.edu/catalog/graduate/sciences/computer-science/",
+    "ipeds:166629": "https://www.cics.umass.edu/",
+    "ipeds:166638": "https://www.cs.umb.edu/",
+    "ipeds:167987": "https://www.umassd.edu/engineering/cis/",
+    "ipeds:168148": "https://engineering.tufts.edu/cs",
+    "ipeds:168227": [
+      "https://wit.edu/academics/computing-data-science",
+      "https://wit.edu/academics/computing-data-science/degrees/masters/computer-science"
+    ],
+    "ipeds:168421": "https://www.wpi.edu/academics/departments/computer-science",
+    "ipeds:169248": [
+      "https://www.cmich.edu/academics/colleges/college-science-engineering/departments-schools/computer-science",
+      "https://www.cmich.edu/program/computer-science-ms"
+    ],
+    "ipeds:169479": "https://www.davenport.edu/academics/areas/technology/master-science-computer-science",
+    "ipeds:170082": "https://www.gvsu.edu/computing",
+    "ipeds:170675": [
+      "https://ltu.edu/arts-and-sciences/department-of-math-and-computer-science/",
+      "https://ltu.edu/programs/doctor-of-philosophy-computer-science/"
+    ],
+    "ipeds:170976": "https://web.eecs.umich.edu/",
+    "ipeds:171128": "https://www.mtu.edu/cs/",
+    "ipeds:171456": "https://nmu.edu/mathandcomputerscience/",
+    "ipeds:172051": "https://www.svsu.edu/csis/",
+    "ipeds:172699": "https://wmich.edu/computer-science",
+    "ipeds:174020": "https://www.metrostate.edu/academics/programs/computer-science-ms",
+    "ipeds:174783": "https://www.stcloudstate.edu/graduate/computer-science/",
+    "ipeds:175342": "https://www.alcorn.edu/academics/schools-and-departments/college-of-arts-and-sciences/mathematics-and-computer-science/",
+    "ipeds:176080": "https://www.cse.msstate.edu/",
+    "ipeds:178396": "https://engineering.missouri.edu/departments/eecs/",
+    "ipeds:178411": "https://cs.mst.edu/",
+    "ipeds:178420": "https://www.umsl.edu/cmpsci/",
+    "ipeds:179159": "https://www.slu.edu/science-and-engineering/academics/computer-science/",
+    "ipeds:179566": "https://computerscience.missouristate.edu/",
+    "ipeds:179867": "https://washu.edu/degrees_programs/computer-science-cse/",
+    "ipeds:180461": "https://www.cs.montana.edu/",
+    "ipeds:180489": "https://www.umt.edu/computer-science/",
+    "ipeds:181464": "https://computing.unl.edu/",
+    "ipeds:182281": "https://web.cs.unlv.edu/",
+    "ipeds:182290": "https://www.unr.edu/cse",
+    "ipeds:183026": [
+      "https://www.snhu.edu/online-degrees/computer-science",
+      "https://www.snhu.edu/online-degrees/masters/ms-in-computer-science"
+    ],
+    "ipeds:183044": "https://www.unh.edu/ceps/computer-science",
+    "ipeds:184603": "https://www.fdu.edu/program/ms-computer-science/",
+    "ipeds:184694": "https://www.fdu.edu/program/ms-computer-science/",
+    "ipeds:184782": "https://csm.rowan.edu/departments/cs/",
+    "ipeds:185262": [
+      "https://www.kean.edu/academics/computer-science",
+      "https://www.kean.edu/academics/programs/computer-science"
+    ],
+    "ipeds:185572": "https://www.monmouth.edu/department-of-csse/",
+    "ipeds:185590": [
+      "https://www.montclair.edu/academics/schools-colleges/school-computing",
+      "https://www.montclair.edu/academics/programs/ms-computer-science"
+    ],
+    "ipeds:185828": "https://cs.njit.edu/",
+    "ipeds:186371": "https://cs.camden.rutgers.edu/",
+    "ipeds:186380": "https://www.cs.rutgers.edu/",
+    "ipeds:186867": "https://www.stevens.edu/academics/program/computer-science-masters",
+    "ipeds:187967": "https://www.cs.nmt.edu/",
+    "ipeds:187985": "https://www.cs.unm.edu/",
+    "ipeds:190549": [
+      "https://www.brooklyn.edu/cis/",
+      "https://www.brooklyn.edu/cis/graduate-computer-science/"
+    ],
+    "ipeds:190594": "https://www.hunter.cuny.edu/artsci/computer-science/",
+    "ipeds:190637": "https://www.lehman.edu/departments/Computer-Science/Computer-Science.php",
+    "ipeds:190664": "https://www.cs.qc.cuny.edu/",
+    "ipeds:191241": "https://www.fordham.edu/academics/departments/computer-and-information-science/",
+    "ipeds:191649": "https://cs.hofstra.edu/",
+    "ipeds:193016": [
+      "https://mercy.edu/academics/school-liberal-arts/department-mathematics-and-computer-sciences",
+      "https://mercy.edu/academics/programs/computer-science"
+    ],
+    "ipeds:193900": [
+      "https://cs.nyu.edu/",
+      "https://engineering.nyu.edu/academics/departments/computer-science-and-engineering"
+    ],
+    "ipeds:194091": "https://www.nyit.edu/academics/degrees/computer-science-ms/",
+    "ipeds:194310": "https://www.pace.edu/program/computer-science-ms",
+    "ipeds:194824": "https://compsci.rpi.edu/",
+    "ipeds:195003": "https://www.rit.edu/computing/department-computer-science",
+    "ipeds:195809": [
+      "https://www.stjohns.edu/offices-departments/mathematics-and-computer-science",
+      "https://www.stjohns.edu/academics/programs/computer-science-master-science"
+    ],
+    "ipeds:196060": [
+      "https://www.albany.edu/computer-science",
+      "https://www.albany.edu/graduate-bulletin/computer-science-ms.php"
+    ],
+    "ipeds:196079": "https://www.binghamton.edu/computer-science/",
+    "ipeds:196097": "https://www.cs.stonybrook.edu/",
+    "ipeds:196176": "https://www.newpaltz.edu/compsci/",
+    "ipeds:197708": [
+      "https://www.yu.edu/katz/computer-science",
+      "https://www.yu.edu/katz/computer-science-phd"
+    ],
+    "ipeds:198419": "https://cs.duke.edu/",
+    "ipeds:198464": "https://cs.ecu.edu/",
+    "ipeds:199120": "https://cs.unc.edu/",
+    "ipeds:199148": "https://compsci.uncg.edu/",
+    "ipeds:199218": "https://uncw.edu/academics/colleges/cse/departments/computer-science/",
+    "ipeds:199847": "https://cs.wfu.edu/",
+    "ipeds:200280": "https://engineering.und.edu/academics/electrical-and-computer-science/index.html",
+    "ipeds:200332": [
+      "https://www.ndsu.edu/computer-science",
+      "https://www.ndsu.edu/programs/graduate/computer-science"
+    ],
+    "ipeds:200800": [
+      "https://www.uakron.edu/computer/cs/",
+      "https://www.uakron.edu/academic/programs/computer-science-ms"
+    ],
+    "ipeds:201885": "https://www.ceas.uc.edu/academics/departments/computer-science.html",
+    "ipeds:202806": "https://cs.franklin.edu/",
+    "ipeds:203517": "https://www.kent.edu/cs",
+    "ipeds:204024": "https://miamioh.edu/cec/departments/computer-science-software-engineering/",
+    "ipeds:206941": "https://cs.uco.edu/",
+    "ipeds:207388": "https://cas.okstate.edu/computer_science",
+    "ipeds:207500": "https://www.ou.edu/coe/cs",
+    "ipeds:207582": "https://oru.edu/academics/cose/computing-and-mathematics/",
+    "ipeds:207971": [
+      "https://utulsa.edu/departments/computer-science/",
+      "https://utulsa.edu/programs/computer-science/"
+    ],
+    "ipeds:209542": "https://engineering.oregonstate.edu/EECS",
+    "ipeds:209551": "https://scds.uoregon.edu/",
+    "ipeds:209807": "https://www.pdx.edu/engineering/cs",
+    "ipeds:212115": "https://www.esu.edu/academics/colleges-departments/computer-science/index.php",
+    "ipeds:213349": [
+      "https://www.kutztown.edu/academics/colleges-and-departments/liberal-arts-and-sciences/departments/computer-science-and-information-technology.html",
+      "https://www.kutztown.edu/academics/colleges-and-departments/liberal-arts-and-sciences/departments/computer-science-and-information-technology/graduate-programs/master-of-science-in-computer-science-interdisciplinary.html"
+    ],
+    "ipeds:213367": "https://www.lasalle.edu/programs/computer-science/",
+    "ipeds:213543": "https://engineering.lehigh.edu/cse",
+    "ipeds:214777": "https://www.eecs.psu.edu/",
+    "ipeds:215062": "https://www.cis.upenn.edu/",
+    "ipeds:215293": "https://cs.pitt.edu/",
+    "ipeds:215770": "https://www.sju.edu/departments/compsci",
+    "ipeds:216010": "https://www.ship.edu/academics/engineering/cs/",
+    "ipeds:216339": "https://cis.temple.edu/",
+    "ipeds:216597": "https://www.villanova.edu/university/programs/clas/computerscience.html",
+    "ipeds:216764": [
+      "https://www.wcupa.edu/sciences-mathematics/computerScience/",
+      "https://www.wcupa.edu/programs/grad/computerScience/"
+    ],
+    "ipeds:217156": "https://cs.brown.edu/",
+    "ipeds:217484": "https://web.uri.edu/cs/",
+    "ipeds:217819": "https://charleston.edu/academics/programs/majors/computer-science.php",
+    "ipeds:217882": "https://www.clemson.edu/cecas/departments/computing/",
+    "ipeds:218663": "https://cse.sc.edu/",
+    "ipeds:219356": [
+      "https://www.sdstate.edu/mccomish-electrical-engineering-computer-science",
+      "https://www.sdstate.edu/programs/graduate/computer-science-ms"
+    ],
+    "ipeds:220552": "https://www.south.edu/department/computer-science-engineering/",
+    "ipeds:220862": "https://www.memphis.edu/cs/",
+    "ipeds:220978": "https://csc.mtsu.edu/",
+    "ipeds:221661": "https://www.southern.edu/academics/computing/",
+    "ipeds:221740": "https://www.utc.edu/engineering-and-computer-science/academic-programs/computer-science-and-engineering/computer-science-and-engineering-graduate-programs",
+    "ipeds:221759": "https://eecs.utk.edu/",
+    "ipeds:221847": [
+      "https://www.tntech.edu/majors/computer-science.php",
+      "https://www.tntech.edu/majors/computer-science-masters.php"
+    ],
+    "ipeds:221999": "https://computing.vanderbilt.edu/",
+    "ipeds:222831": [
+      "https://www.angelo.edu/departments/computer-science/",
+      "https://www.angelo.edu/academics/programs/computer-science/"
+    ],
+    "ipeds:225432": "https://www.uhd.edu/faculty/dept-computer-science-engineering-technology.html",
+    "ipeds:225511": "https://www.uh.edu/nsm/computer-science/",
+    "ipeds:227216": "https://engineering.unt.edu/cse/",
+    "ipeds:227368": "https://www.utrgv.edu/cecs/departments/csci/",
+    "ipeds:227526": "https://www.pvamu.edu/engineering/computer-science/",
+    "ipeds:227757": "https://csweb.rice.edu/",
+    "ipeds:227881": "https://www.shsu.edu/academics/colleges/science-engineering-technology/computer-science/",
+    "ipeds:228149": "https://www.stmarytx.edu/academics/department/computer-science-electrical-computer-engineering/",
+    "ipeds:228246": [
+      "https://www.smu.edu/lyle/departments/cs",
+      "https://www.smu.edu/lyle/departments/cs/ms-in-computer-science"
+    ],
+    "ipeds:228459": "https://cs.txst.edu/",
+    "ipeds:228723": "https://engineering.tamu.edu/cse/index.html",
+    "ipeds:228787": "https://cs.utdallas.edu/",
+    "ipeds:230038": "https://cs.byu.edu/",
+    "ipeds:230764": "https://www.cs.utah.edu/",
+    "ipeds:231174": "https://www.uvm.edu/cems/cs",
+    "ipeds:232423": [
+      "https://www.jmu.edu/cise/depts/computer-science.shtml",
+      "https://www.jmu.edu/grad/programs/snapshots/computer-science-info-security.shtml"
+    ],
+    "ipeds:232982": "https://www.odu.edu/computer-science",
+    "ipeds:233921": "https://website.cs.vt.edu/",
+    "ipeds:234155": [
+      "https://www.vsu.edu/cet/departments/computer-science/",
+      "https://catalog.vsu.edu/graduate/college-engineering-technology/computer-science-ms/"
+    ],
+    "ipeds:234915": [
+      "https://cityu.edu/school-of-technology-and-computing/",
+      "https://cityu.edu/programs-overview/master-science-computer-science/"
+    ],
+    "ipeds:236452": "https://www.stmartin.edu/academics/all-programs/computer-science",
+    "ipeds:236595": [
+      "https://www.seattleu.edu/science-engineering/academic-departments/department-of-computer-science/",
+      "https://www.seattleu.edu/academics/all-programs/computer-science-ms/"
+    ],
+    "ipeds:236939": "https://school.eecs.wsu.edu/",
+    "ipeds:237011": "https://cs.wwu.edu/",
+    "ipeds:239105": "https://www.marquette.edu/computer-science/",
+    "ipeds:240189": "https://cs.uww.edu/",
+    "ipeds:240727": "https://www.uwyo.edu/eecs/",
+    "ipeds:243197": "https://www.uprm.edu/cse/",
+    "ipeds:377555": "https://www.uwb.edu/stem/about/departments/css",
+    "ipeds:441937": "https://www.csuci.edu/arts-sciences/computer-science/",
+    "ipeds:454829": "https://www.aspen.edu/business-technology/doctoral-computer-science/",
+    "ipeds:459949": "https://www.tamusa.edu/academics/College-of-Arts-and-Sciences/computational-engineering-mathematical-science/computing-and-cyber-security-faculty.html",
+    "ipeds:461795": "https://cs.na.edu/",
+    "ipeds:482149": "https://www.augusta.edu/programs/computer-sciences-ms.php",
+    "ipeds:482936": "https://floridapoly.edu/department/computer-science/",
+    "ipeds:490133": "https://www.westcliff.edu/academics/college-of-technology-engineering/doctor-of-computer-science-dcs/",
+    "ipeds:490805": "https://www.pnw.edu/math-stats-cs/"
   }
 }

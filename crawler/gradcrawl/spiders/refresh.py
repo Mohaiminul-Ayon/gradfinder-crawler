@@ -13,6 +13,7 @@ import scrapy
 from scrapy.http import TextResponse
 
 from gradcrawl import links
+from gradcrawl.extract import page_score
 from gradcrawl.manifest import DEFAULT_DB
 from gradcrawl.pagetext import fingerprint, main_text
 from gradcrawl.spiders.base import ManifestMixin, now
@@ -48,6 +49,7 @@ class RefreshSpider(ManifestMixin, scrapy.Spider):
                 headers["If-Modified-Since"] = p["last_modified"]
             yield scrapy.Request(
                 p["url"], self.parse, errback=self.on_error, headers=headers, dont_filter=True,
+                priority=round(10 * page_score(p)),  # a run cut short has fetched the most useful pages
                 meta={"program": p["program_id"], "page": dict(p), "handle_httpstatus_list": [304]},
             )
 

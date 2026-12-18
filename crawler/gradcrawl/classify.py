@@ -11,6 +11,8 @@ TAGS = {
     "funding": re.compile(r"funding|financial|assistantship|fellowship|scholarship|stipend|tuition", re.I),
     "faculty": re.compile(r"faculty|professors", re.I),
     "phd": re.compile(r"\bph\.?\s?d\b|doctoral|doctorate", re.I),
+    "grad": re.compile(  # a master's page or graduate program page that names neither admissions nor a PhD
+        r"\bmaster'?s?\b|\bm\.?s\.?c?\b|\bmscs\b|\bmcs\b|(?<!under)graduate[\s_-]+(?:programs?|studies|degrees?|handbook)", re.I),
 }
 # Funding often sits inside the PhD/admissions page itself, not on a page of its own.
 FUNDING_BODY = re.compile(r"stipend|tuition (?:waiver|scholarship|remission)|assistantship", re.I)
@@ -31,6 +33,28 @@ SKIP = re.compile(
 
 # Listing filters, sorting, paging and search results: the same page again with a different query string.
 FACET_QUERY = re.compile(r"(?:^|&)(?:field_[^=&]*|f\[[^=&]*|page|sort\w*|order\w*|filter\w*|keys|search|q|s|query|tag|category)=", re.I)
+
+
+GRADUATE = re.compile(r"(?<!under)graduate|prospective|degrees?|programs?", re.I)
+# Pages that rarely state admissions facts but fill a department's site.
+CHATTER = re.compile(r"news|blog|\bstor(?:y|ies)\b|\bevents?\b|calendar|seminar|\btalks?\b|awards?\b|honors|recognition|alumni"
+                     r"|\bgiv(?:e|ing)\b|donor|publication|\bthes[ie]s\b|dissertation|qualifying|postdoc|outgoing|\bjobs?\b|hiring", re.I)
+PEOPLE_LIST = re.compile(r"faculty|professors|people|directory", re.I)
+
+
+def crawl_value(url: str, text: str = "") -> int:
+    """How soon to fetch a CS page when time is short: admissions and funding, then degree pages, then lists of
+    faculty; one professor's page, news and the like come last, so they can't use up a department's crawl."""
+    tags, last = set(classify(url, text)), url.rstrip("/").rsplit("/", 1)[-1]
+    if CHATTER.search(url) or CHATTER.search(text):
+        return 11
+    if {"admissions", "funding"} & tags:
+        return 40
+    if {"phd", "grad"} & tags or GRADUATE.search(last) or GRADUATE.search(text):
+        return 35
+    if "faculty" in tags:
+        return 30 if PEOPLE_LIST.search(last) or PEOPLE_LIST.search(text) else 12
+    return 20
 
 
 def is_facet(query: str) -> bool:

@@ -17,10 +17,10 @@ import re
 import sqlite3
 import sys
 from datetime import date
-from urllib.parse import urlsplit
 
 from gradcrawl.classify import in_cs_department, page_subject
 from gradcrawl.manifest import DEFAULT_DB, connect
+from gradcrawl.scope import department_sites, on_site
 from gradcrawl.spiders.base import now
 
 MAX_QUOTE = 400
@@ -219,22 +219,21 @@ def review(conn, program_id, url, reason):
 
 def cs_pages(conn):
     """Program and professor facts must come from a CS page: one whose title or address is about computer
-    science, or that names no field but is in an approved scope or on the department's own host. So another
+    science, or that names no field but is in an approved scope or on the department's own site. So another
     department's "all our graduate students are funded" never lands on the CS program."""
     progs = {}
     for r in conn.execute("select p.id, p.override, p.start_urls, i.start_url as home from programs p"
                           " join institutions i on i.id = p.institution_id"):
-        home = urlsplit(r["home"] or "").hostname
-        progs[r["id"]] = (bool(r["override"]), {urlsplit(u).hostname for u in json.loads(r["start_urls"])} - {home})
+        progs[r["id"]] = (bool(r["override"]), department_sites([u for u in json.loads(r["start_urls"]) if u != r["home"]]))
 
     def ok(program_id: str, url: str, title: str | None, kind: str = "program") -> bool:
         if program_id not in progs:
             return False  # e.g. a scholarship-source page describing someone's degree
-        override, dept_hosts = progs[program_id]
+        override, sites = progs[program_id]
         subject = page_subject(url, title)
         if kind == "professor" and in_cs_department(url, title):
             return True
-        return subject == "cs" or subject is None and (override or urlsplit(url).hostname in dept_hosts)
+        return subject == "cs" or subject is None and (override or on_site(url, sites))
     return ok
 
 

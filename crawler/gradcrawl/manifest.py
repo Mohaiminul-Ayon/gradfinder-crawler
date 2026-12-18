@@ -174,7 +174,7 @@ def connect(db: str | Path) -> sqlite3.Connection:
     conn.executescript(SCHEMA)
     _add_columns(conn, "pages", PAGE_FETCH_COLUMNS)
     _add_columns(conn, "claims", {"detail": "text", "reviewer": "text", "reviewed_at": "text"})
-    _add_columns(conn, "programs", {"degrees": "text", "phd_awards": "integer"})  # degrees: JSON list; awards: IPEDS
+    _add_columns(conn, "programs", {"degrees": "text", "phd_awards": "integer", "crawled_at": "text"})  # degrees: JSON list; awards: IPEDS
     return conn
 
 
@@ -278,6 +278,10 @@ def import_directory(conn: sqlite3.Connection, rows: list[dict], source: str) ->
     return report
 
 
+def as_list(v) -> list:
+    return v if isinstance(v, list) else [v] if v else []
+
+
 def apply_cohort(conn: sqlite3.Connection, cohort: dict, exact_size: int | None = COHORT_SIZE, replace: bool = True) -> Seeds:
     """Validate programs against imported institutions and store them. The hand-picked beta cohort must be
     exactly COHORT_SIZE; the generated all-US list (gradcrawl.departments) passes exact_size=None.
@@ -304,7 +308,7 @@ def apply_cohort(conn: sqlite3.Connection, cohort: dict, exact_size: int | None 
             "program": p.get("program"),
             # a known department homepage is crawled first; it must sit inside the university's domain (Seeds checks)
             "start_urls": list(override["start_urls"]) if override
-            else [u for u in (p.get("department_page"), inst["start_url"]) if u],
+            else [*as_list(p.get("department_page")), inst["start_url"]],
             "scope": list(override["scope"]) if override else [{"prefix": inst["start_url"], "purpose": "institution"}],
             "source": override["approved"] if override else inst["source"],
             "institution_id": inst["id"],

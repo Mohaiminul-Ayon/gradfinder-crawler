@@ -18,6 +18,23 @@ def domain_of(host: str) -> str:
     return host[4:] if host.startswith("www.") else host
 
 
+def department_sites(start_urls: list[str]) -> list[tuple[str, str]]:
+    """(host, folder) of each start page below a site's front page, or on a host of its own: the CS department's
+    part of the web. A department on a shared host (www.x.edu/engineering/cs) owns only its folder."""
+    sites = []
+    for u in start_urls:
+        p = urlsplit(u)
+        folder = p.path if "." not in p.path.rsplit("/", 1)[-1] else p.path.rsplit("/", 1)[0]
+        sites.append(((p.hostname or "").removeprefix("www."), folder.rstrip("/") + "/"))
+    return sites
+
+
+def on_site(url: str, sites: list[tuple[str, str]]) -> bool:
+    p = urlsplit(url)
+    host = (p.hostname or "").removeprefix("www.")
+    return any(host == h and (p.path.rstrip("/") + "/").startswith(folder) for h, folder in sites)
+
+
 def normalize(url: str) -> str:
     """Drop the fragment and lowercase scheme and host so one page is one URL."""
     p = urlsplit(url.strip())
