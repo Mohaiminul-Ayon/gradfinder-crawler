@@ -4,6 +4,7 @@ import json
 
 import pytest
 
+from gradcrawl.classify import page_subject
 from gradcrawl.extract import normalize_claim, store_claims
 from gradcrawl.manifest import connect
 from gradcrawl.verify import dates_in, decide, intake_year, quote_on_page, run, verify_claim
@@ -193,6 +194,50 @@ def test_program_facts_only_from_cs_pages(tmp_path):
     assert got["https://marine.x.edu/grad/"] == ("rejected", "page is not about computer science")
     assert all(got[u][0] == "verified" for u in ("https://gradschool.x.edu/cs-phd/", "https://www.cs.x.edu/apply/",
                                                   "https://gradschool.x.edu/apply/"))
+
+
+# What a page is about, with real addresses and titles that used to slip through or must keep passing
+@pytest.mark.parametrize("url, title, subject", [
+    ("https://degrees.asu.edu/masters-phd/major/ASU00/GCHLHINMAS/health-informatics-mas", "Health Informatics Degree, MAS | ASU", "other"),
+    ("https://cec.fiu.edu/phd-in-civil-engineering/", "Ph.D. in Civil Engineering | FIU College of Engineering & Computing", "other"),
+    ("https://cs.brown.edu/degrees/cybersecurity/admissions/", "Brown CS: Applying", "other"),
+    ("https://cse.gatech.edu/cse-ms-application-requirements", "CSE M.S. Application Requirements | School of Computational Science and Engineering", "other"),
+    ("https://cs.arizona.edu/graduate/phd-minor-non-csc-majors", "Ph.D. Minor for Non-CSC Majors | Computer Science", "other"),
+    ("https://bioinformatics.ucsd.edu/admissions/grad", "Admissions", "other"),
+    ("https://computing.nova.edu/admissions/", "Graduate Admissions | College of Computing, AI, and Cybersecurity", "cs"),
+    ("https://luddy.iu.edu/admissions/graduate/index.html", "Graduate Admissions: Admissions: Luddy School of Informatics, Computing, and Engineering", "cs"),
+    ("https://www.rit.edu/study/computing-and-information-sciences-phd", "Computing and Information Sciences Ph.D. | RIT", "cs"),
+    ("https://degrees.asu.edu/ESCSBIOIMS/", "Biomedical Informatics Concentration, Computer Science Degree, MS | ASU", "cs"),
+    ("https://www.cs.cmu.edu/education/graduate-admissions", "Griffin School Graduate Admissions", "cs"),
+    ("https://engineering.lehigh.edu/cse/academics/graduate/admissions", "Graduate Admissions Process | Rossin College", "cs"),
+    ("https://gradschool.x.edu/apply/", "Apply", None),
+])
+def test_page_subject(url, title, subject):
+    assert page_subject(url, title) == subject
+
+
+# Facts published before the check got stricter are withdrawn, and the date they clashed with comes back
+def test_other_departments_facts_are_withdrawn(tmp_path):
+    conn = make_db(tmp_path)
+    health, cs = "https://x.edu/health-informatics-ms/", "https://www.cs.x.edu/apply/"
+    topic = "https://www.cs.x.edu/research/cybersecurity"
+    with conn:
+        conn.execute("update programs set override = 0, start_urls = '[\"https://x.edu/\"]'")
+        for url, title in ((health, "Health Informatics MS"), (cs, "Apply"), (topic, "Cybersecurity | Computer Science")):
+            conn.execute("insert into pages (program_id, url, tags, title, first_seen, last_seen, content_hash, text)"
+                         " values ('x-cs', ?, 'phd', ?, 'now', 'now', 'h1', ?)", (url, title, PAGE))
+        for i, (url, kind, status, who) in enumerate(((health, "program", "conflict", None), (cs, "program", "conflict", None),
+                (health, "professor", "verified", None), (topic, "professor", "verified", None), (topic, "program", "verified", None),
+                (health, "program", "verified", "Founder"))):
+            conn.execute("insert into claims (id, program_id, url, content_hash, kind, subject, field, value, value_raw, intake, detail,"
+                         " status, reviewer, source, created_at) values (?, 'x-cs', ?, 'h1', ?, 'phd', ?, ?, '', 'Fall 2027',"
+                         " '{\"deadline_type\": \"final\", \"applicant\": \"all\"}', ?, ?, 'gemini', 'now')",
+                         (i, url, kind, "deadline" if status == "conflict" else "areas", f"2027-01-{i + 1:02}", status, who))
+    assert run(conn)["wrong_department"] == 3 and run(conn)["wrong_department"] == 0
+    status = [r["status"] for r in conn.execute("select status from claims order by id")]
+    # the health page's date and professor go, the CS date returns; a CS research page keeps its professors, not degree
+    # facts; what a reviewer accepted stays
+    assert status == ["rejected", "verified", "rejected", "verified", "rejected", "verified"]
 
 
 # E1-06.10: reviewer decision kept with the claim

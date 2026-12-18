@@ -227,7 +227,8 @@ def queue(conn: sqlite3.Connection, limit: int, program_id: str | None = None):
     from gradcrawl.verify import cs_pages
 
     on_cs_page = cs_pages(conn)  # another department's page would only be rejected later: don't spend quota on it
-    rows = [r for r in rows if r["source_id"] or on_cs_page(r["program_id"], r["url"], r["title"])]
+    rows = [r for r in rows if r["source_id"]
+            or on_cs_page(r["program_id"], r["url"], r["title"], "professor" if "faculty" in (r["tags"] or "") else "program")]
     by_program: dict[str, list] = {}
     for r in sorted(rows, key=page_score, reverse=True):
         by_program.setdefault(r["program_id"], []).append(r)

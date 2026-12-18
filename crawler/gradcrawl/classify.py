@@ -1,6 +1,7 @@
 """Keyword tagging of candidate pages. Tags only route pages; the verifier decides what they claim."""
 
 import re
+from urllib.parse import unquote, urlsplit
 
 TAGS = {
     # "application" alone is too broad ("Computing Applications"); only application requirements/deadlines count.
@@ -54,3 +55,60 @@ def is_cs(url: str, text: str = "") -> bool:
 
 def is_nav(url: str, text: str = "") -> bool:
     return bool(NAV.search(url) or NAV.search(text))
+
+
+# What one page is about, for deciding whose facts it states. Broad CS words above find pages; these judge them:
+# "Health Informatics MS" and "PhD in Civil Engineering | College of Engineering and Computing" aren't CS pages.
+CS_NAME = re.compile(r"computer\s*(?:[\w&,]+\s+){0,3}sciences?|computing (?:and|&) information sciences?"
+                     r"|\b(?:cs|csc|mscs|mcs|eecs|cise|scs|csee)\b", re.I)
+CS_WEAK = re.compile(r"computing|artificial intelligence|\bai\b", re.I)  # counts unless another field is named beside it
+OTHER_FIELD = re.compile(
+    r"informatics|\bbio|genom|health|nursing|medic|cyber\s?security|\bgam(?:e|ing)|robotics|human[- ]computer|curriculum"
+    r"|\binformation (?:systems|technology|science|security|assurance|management)|\bdata (?:science|analytics|engineering)"
+    r"|analytics|computational|mathematic|statistic|physics|chemi|electrical|\bcivil\b|materials|business|\bmba\b|\blaw\b"
+    r"|(?:computer|software|mechanical|environmental|nuclear|systems) engineering|engineering systems|psycholog"
+    r"|(?:quantum|human[- ]centered|visual|image) computing|computing (?:systems|education)|school of education"
+    r"|(?:health\w*|systems) management|\bms(?:ce|ee|es|me|se|is|it|ds|n)\b|\becen?\b|\bmhci\b", re.I)
+NOT_GRAD_DEGREE = re.compile(r"\bcertificates?\b|\bminors?\b|\bundergrad|\bbachelor|\bb\.?s\.? in\b", re.I)
+ORG = re.compile(r"\b(?:school|college|department|faculty|institute|division|center)\b", re.I)
+DEGREE = re.compile(r"\bph\.?\s?d|doctor|master|\bm\.?s\.?\b|\bmcs\b|degree|program", re.I)
+TITLE_PARTS = re.compile(r"\s*[|»·•<]\s*|\s+[-–—:]+\s+|:\s+")
+
+
+def page_subject(url: str, title: str | None) -> str | None:
+    """'cs', 'other' (another field, a certificate, minor or undergraduate page), or None when nothing says.
+    The title's first part that names a field decides; a department or site name only does when the address
+    doesn't name another field ("Brown CS: Applying" under /degrees/cybersecurity/ is about cybersecurity)."""
+    site_is_cs = False
+    for part in TITLE_PARTS.split(title or ""):
+        if len(part.split()) > 12:
+            continue  # a whole menu in the title
+        if NOT_GRAD_DEGREE.search(part):
+            return "other"
+        org, other = ORG.search(part), OTHER_FIELD.search(part)
+        if CS_NAME.search(part) or CS_WEAK.search(part) and (org or not other):
+            if DEGREE.search(part) and not org:
+                return "cs"
+            site_is_cs = True
+        elif other and not site_is_cs:
+            return "other"
+    u = urlsplit(url)
+    folders = [re.sub(r"[-_+]+", " ", re.sub(r"\.\w+$", "", s)) for s in unquote(u.path).split("/") if s]
+    for part in [*reversed(folders), *([] if site_is_cs else [u.hostname or ""])]:  # most specific first
+        if NOT_GRAD_DEGREE.search(part):
+            return "other"
+        if CS_NAME.search(part) or CS_WEAK.search(part):
+            return "cs"
+        if OTHER_FIELD.search(part):
+            return "other"
+    return "cs" if site_is_cs or is_cs(u.path + " " + (u.hostname or "")) or CS_WEAK.search(u.query) else None
+
+
+CS_DEPARTMENT_TITLE = re.compile(r"(?<!engineering and )(?<!engineering & )(?:" + CS_NAME.pattern + ")", re.I)
+CS_DEPARTMENT_FOLDER = re.compile(r"/(?:(?:department|school|dept)[-_]of[-_])?(?:computer[-_]?science|cs|cse|eecs)(?![a-z0-9])", re.I)
+
+
+def in_cs_department(url: str, title: str | None) -> bool:
+    """The CS department's own page on one topic, e.g. its cybersecurity faculty: wrong for the CS degree's
+    deadlines, right for its professors. A "College of Engineering and Computer Science" isn't a CS department."""
+    return bool(CS_DEPARTMENT_TITLE.search(title or "") or CS_DEPARTMENT_FOLDER.search(urlsplit(url).path))
