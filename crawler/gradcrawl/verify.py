@@ -19,7 +19,7 @@ import sys
 from datetime import date
 from urllib.parse import urlsplit
 
-from gradcrawl.classify import is_cs
+from gradcrawl.classify import in_cs_department, page_subject
 from gradcrawl.manifest import DEFAULT_DB, connect
 from gradcrawl.spiders.base import now
 
@@ -218,21 +218,39 @@ def review(conn, program_id, url, reason):
 
 
 def cs_pages(conn):
-    """A program fact must come from a CS page. Approved start pages are; under whole-institution scope a page
-    counts if it is on the department's own host or names computer science in its address or title, so
-    another department's "all our graduate students are funded" never lands on the CS program."""
+    """Program and professor facts must come from a CS page: one whose title or address is about computer
+    science, or that names no field but is in an approved scope or on the department's own host. So another
+    department's "all our graduate students are funded" never lands on the CS program."""
     progs = {}
     for r in conn.execute("select p.id, p.override, p.start_urls, i.start_url as home from programs p"
                           " join institutions i on i.id = p.institution_id"):
         home = urlsplit(r["home"] or "").hostname
         progs[r["id"]] = (bool(r["override"]), {urlsplit(u).hostname for u in json.loads(r["start_urls"])} - {home})
 
-    def ok(program_id: str, url: str, title: str | None) -> bool:
+    def ok(program_id: str, url: str, title: str | None, kind: str = "program") -> bool:
         if program_id not in progs:
             return False  # e.g. a scholarship-source page describing someone's degree
         override, dept_hosts = progs[program_id]
-        return override or urlsplit(url).hostname in dept_hosts or is_cs(url, title or "")
+        subject = page_subject(url, title)
+        if kind == "professor" and in_cs_department(url, title):
+            return True
+        return subject == "cs" or subject is None and (override or urlsplit(url).hostname in dept_hosts)
     return ok
+
+
+NOT_CS = "page is not about computer science"
+
+
+def reject_other_departments(conn, on_cs_page, t: str) -> int:
+    """Facts published earlier get today's CS-page check too, except those a reviewer decided. Paused dates go
+    back to verified first, so a date that only clashed with another department's is published again."""
+    conn.execute("update claims set status = 'verified', reason = null where status = 'conflict' and reviewer is null")
+    bad = [(NOT_CS, t, r["id"]) for r in conn.execute(
+        "select c.id, c.program_id, c.url, c.kind, p.title from claims c left join pages p on p.url = c.url and p.program_id = c.program_id"
+        " where c.status = 'verified' and c.kind in ('program', 'professor') and c.reviewer is null").fetchall()
+        if not on_cs_page(r["program_id"], r["url"], r["title"], r["kind"])]
+    conn.executemany("update claims set status = 'rejected', reason = ?, verified_at = ? where id = ?", bad)
+    return len(bad)
 
 
 def run(conn: sqlite3.Connection) -> dict:
@@ -248,11 +266,13 @@ def run(conn: sqlite3.Connection) -> dict:
             " join pages p on p.url = c.url and p.program_id = c.program_id"
             " where c.status = 'pending'").fetchall()
         on_cs_page = cs_pages(conn)
+        counts["wrong_department"] = reject_other_departments(conn, on_cs_page, t)
         for r in rows:
             c = {**dict(r), "detail": json.loads(r["detail"] or "{}")}
             reason = verify_claim(c, r["page"] or "")
-            if not reason and c["kind"] == "program" and not on_cs_page(c["program_id"], c["url"], r["page_title"]):
-                reason = "page is not about computer science"
+            if not reason and c["kind"] in ("program", "professor") and not on_cs_page(
+                    c["program_id"], c["url"], r["page_title"], c["kind"]):
+                reason = NOT_CS
             if reason:
                 counts["rejected"] += 1
                 conn.execute("update claims set status = 'rejected', reason = ?, verified_at = ? where id = ?", (reason, t, r["id"]))
