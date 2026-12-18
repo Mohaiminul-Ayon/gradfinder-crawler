@@ -1,6 +1,7 @@
 """One university at a time: order, per-university crawl and extraction, quota stop."""
 
 import json
+from datetime import datetime, timezone
 
 from gradcrawl import next as nxt
 from gradcrawl.llm import CallBudget
@@ -21,16 +22,34 @@ def make_db(tmp_path):
                          " source, degrees, phd_awards) values (?, ?, 'Computer Science', 'CS', ?, ?, 0, 't', '[\"phd\"]', ?)",
                          (f"u{n}-cs", f"ipeds:{n}", json.dumps([f"https://www.u{n}.edu/"]),
                           json.dumps([{"prefix": f"https://www.u{n}.edu/", "purpose": "institution"}]), awards))
-        # u4 was already crawled
+        # u4 already has an admissions fact
         conn.execute("insert into pages (program_id, url, tags, first_seen, last_seen, content_hash, text) values"
                      " ('u4-cs', 'https://cs.u4.edu/', 'phd', 'now', 'now', 'h', 'x')")
+        conn.execute("insert into claims (program_id, url, content_hash, kind, subject, field, value, value_raw, quote, status,"
+                     " source, created_at) values ('u4-cs', 'https://cs.u4.edu/', 'h', 'program', 'phd', 'gre', 'optional',"
+                     " 'optional', 'GRE is optional.', 'verified', 'gemini', 'now')")
     conn.close()
     return str(db)
 
 
-def test_pending_order_skips_crawled(tmp_path):
+def test_pending_is_universities_without_facts_every_two_weeks(tmp_path):
     conn = connect(make_db(tmp_path))
-    assert nxt.pending(conn, 10) == ["u2-cs", "u1-cs", "u3-cs"]  # most PhD graduates first, crawled u4 skipped
+    assert nxt.pending(conn, 10) == ["u2-cs", "u1-cs", "u3-cs"]  # most PhD graduates first; u4 has facts
+    with conn:
+        conn.execute("update programs set crawled_at = '2027-01-10T00:00:00+00:00' where id = 'u2-cs'")
+    day = lambda d: datetime(2027, 1, d, tzinfo=timezone.utc)
+    assert nxt.pending(conn, 10, day(20)) == ["u1-cs", "u3-cs"] and nxt.pending(conn, 1, day(25)) == ["u2-cs"]
+
+
+def test_side_by_side_crawls_keep_shared_domains_apart(tmp_path):
+    db = make_db(tmp_path)
+    conn = connect(db)
+    with conn:
+        conn.execute("update institutions set start_url = 'https://campus.u2.edu/' where id = 'ipeds:1'")
+    log = []
+    nxt.run(db, 9, 1, 25, None, crawl=lambda s, d, ids, m, st=(): log.append((s, ids)) or 0, together=10)
+    assert log == [("discover", "u2-cs,u3-cs"), ("refresh", "u2-cs,u3-cs"), ("discover", "u1-cs"), ("refresh", "u1-cs")]
+    assert nxt.pending(conn, 9) == []  # crawled just now
 
 
 def test_load_seeds_only(tmp_path):

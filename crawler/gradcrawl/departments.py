@@ -1,7 +1,7 @@
 """All US Computer Science departments, from IPEDS completions (MVP scope v2).
 
     uv run python -m gradcrawl.departments --completions data/ipeds/C2024_a.csv
-    uv run python -m gradcrawl.departments          # only add the extra universities that are missing
+    uv run python -m gradcrawl.departments          # only add missing universities and new department pages
 
 A university is in if, in the completions year, it awarded at least one research doctorate (AWLEVEL 17)
 or master's (AWLEVEL 7) as a first major in a core CS code. Each becomes one program that starts at the
@@ -19,7 +19,8 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-from gradcrawl.manifest import CRAWLER_DIR, DEFAULT_DB, apply_cohort, connect
+from gradcrawl.manifest import CRAWLER_DIR, DEFAULT_DB, apply_cohort, as_list, connect
+from gradcrawl.scope import Seeds
 
 # Computer and Information Sciences, General; Artificial Intelligence; Computer Science.
 CS_CIPS = ("11.0101", "11.0102", "11.0701")
@@ -49,7 +50,8 @@ def phd_awards(rows) -> dict[str, int]:
 
 def build(conn, degrees: dict[str, set[str]], cohort: dict, pages: dict | None = None,
           awards: dict[str, int] | None = None) -> dict:
-    """pages: department_pages.json, institution id → the CS department's own homepage (an extra start page)."""
+    """pages: department_pages.json, institution id → the CS department's own homepage, or a list
+    of its pages (extra start pages)."""
     dept_page = (pages or {}).get("pages", {})
     if dept_page and not (pages or {}).get("approved"):
         raise ValueError("department pages need an 'approved' note")
@@ -97,6 +99,24 @@ def add_extra(conn, extra: dict) -> int:
     return len(new)
 
 
+def set_pages(conn, pages: dict) -> int:
+    """Give stored programs the department pages found since they were added; returns how many changed. A page
+    outside the university's own domain is refused."""
+    if not pages.get("approved"):
+        raise ValueError("department pages need an 'approved' note")
+    changed = 0
+    for p in conn.execute("select p.*, i.name as institution, i.country, i.start_url as home from programs p"
+                          " join institutions i on i.id = p.institution_id where p.override = 0").fetchall():
+        own = as_list(pages["pages"].get(p["institution_id"]))
+        if not own or json.loads(p["start_urls"]) == [*own, p["home"]]:
+            continue
+        Seeds([{**dict(p), "start_urls": [*own, p["home"]], "scope": json.loads(p["scope"])}])
+        with conn:
+            conn.execute("update programs set start_urls = ? where id = ?", (json.dumps([*own, p["home"]]), p["id"]))
+        changed += 1
+    return changed
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--completions", help="IPEDS completions CSV; without it only the extra universities are added")
@@ -106,13 +126,15 @@ def main(argv=None) -> int:
     ap.add_argument("--db", default=str(DEFAULT_DB))
     args = ap.parse_args(argv)
     conn, report = connect(args.db), {}
+    pages = json.loads(Path(args.pages).read_text(encoding="utf-8")) if Path(args.pages).exists() else None
     if args.completions:
-        pages = json.loads(Path(args.pages).read_text(encoding="utf-8")) if Path(args.pages).exists() else None
         text = Path(args.completions).read_bytes().decode("utf-8-sig", errors="replace")
         report = build(conn, cs_degrees(csv.DictReader(text.splitlines())),
                        json.loads(Path(args.cohort).read_text(encoding="utf-8")), pages,
                        phd_awards(csv.DictReader(text.splitlines())))
     report["extra_added"] = add_extra(conn, json.loads(Path(args.extra).read_text(encoding="utf-8")))
+    if pages:
+        report["department_pages_set"] = set_pages(conn, pages)
     print(json.dumps(report, indent=2))
     return 0
 

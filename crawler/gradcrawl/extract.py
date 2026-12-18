@@ -209,7 +209,7 @@ NOISE_URL = re.compile(r"news|events?/|stor(?:y|ies)|seminar|talks?/|awards?/|th
 def page_score(r) -> float:
     """Most useful first when the model quota is short: admissions and funding pages, then faculty lists."""
     t, u = r["tags"] or "", r["url"]
-    return (3 * ("admissions" in t) + 2 * ("funding" in t) + ("phd" in t) + ("faculty" in t)
+    return (3 * ("admissions" in t) + 2 * ("funding" in t) + ("phd" in t) + ("grad" in t) + ("faculty" in t)
             + 2 * bool(GOOD_URL.search(u)) - 4 * bool(NOISE_URL.search(u)) - 0.3 * u.count("/"))
 
 
