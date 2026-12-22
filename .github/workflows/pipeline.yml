@@ -4,9 +4,10 @@ name: Pipeline
 # CS PhD graduates first, at most every two weeks each), finding and fetching their pages for up to ~4.5 h without
 # using Gemini. Once a day the daily run rechecks every known page and lets Gemini read queued pages, most useful
 # first, until the day's quota is used. Weekly (Sunday) or on demand: rediscover pages first. Every run verifies and publishes.
-# This repository is public so Actions minutes are free; the data is not. manifest.db and the published site
-# are read from and written to the private data repository (vars.DATA_REPO, branch pipeline-data) with
-# secrets.DATA_REPO_TOKEN, and never uploaded here: no artifacts, and logs only show counts and public URLs.
+# This repository is public so Actions minutes are free; the data is not. manifest.db is kept as files on the
+# private data repository's "crawler-data" release (vars.DATA_REPO), newest 7 copies, and the published site on its
+# pipeline-data branch, both with secrets.DATA_REPO_TOKEN. Nothing is uploaded here: no artifacts, and logs only
+# show counts and public URLs.
 on:
   schedule:
     - cron: "30 0 * * *" # daily: refresh + Gemini, 06:30 Bangladesh time
@@ -49,6 +50,7 @@ jobs:
       GEMINI_DAILY_CALLS: ${{ vars.GEMINI_DAILY_CALLS || '200' }}
       CRAWLER_USER_AGENT: ${{ vars.CRAWLER_USER_AGENT }}
       DATA_REPO: ${{ vars.DATA_REPO }}
+      DATA_RELEASE: crawler-data
       DB: data/manifest.db
       MODE: ${{ (github.event.schedule == '15 6,12,18 * * *' || inputs.mode == 'crawl') && 'crawl' || 'daily' }}
     defaults:
@@ -85,10 +87,20 @@ jobs:
       - uses: astral-sh/setup-uv@v6
 
       - name: Restore state
+        env:
+          GH_TOKEN: ${{ secrets.DATA_REPO_TOKEN }}
         run: |
           mkdir -p data ../app/site/data
-          # saved compressed since GitHub refuses files over 100 MB; older saves are plain
-          if [ -f ../data-repo/manifest.db.gz ]; then gunzip -c ../data-repo/manifest.db.gz > "$DB"; else cp ../data-repo/manifest.db "$DB"; fi
+          # a release that can't be read stops the run here: starting from older data would overwrite newer facts
+          newest=$(gh api "repos/$DATA_REPO/releases/tags/$DATA_RELEASE" \
+            --jq '[.assets[] | select(.state == "uploaded") | .name] | sort | last // empty')
+          if [ -n "$newest" ]; then
+            gh release download "$DATA_RELEASE" --repo "$DATA_REPO" --pattern "$newest" --output "$RUNNER_TEMP/restore.db.gz"
+          else
+            cp ../data-repo/manifest.db.gz "$RUNNER_TEMP/restore.db.gz" # first run after the move from the branch
+          fi
+          gunzip -c "$RUNNER_TEMP/restore.db.gz" > "$RUNNER_TEMP/restore.db"
+          mv "$RUNNER_TEMP/restore.db" "$DB" # only a complete file becomes the state that gets saved again
           # keep the last good snapshot if this run fails before publishing
           cp ../data-repo/site/data/snapshot.json ../app/site/data/ 2>/dev/null || true
 
@@ -124,6 +136,9 @@ jobs:
       - name: Verify claims
         run: uv run --frozen python -m gradcrawl.verify --db "$DB" run
 
+      - name: Drop facts from page versions that have been replaced
+        run: uv run --frozen python -m gradcrawl.prune --db "$DB"
+
       - name: CS faculty from CSRankings (weekly; skips when recent)
         if: env.MODE == 'daily'
         continue-on-error: true # extra source; a download problem must not stop publishing
@@ -148,17 +163,24 @@ jobs:
         if: always() && hashFiles('crawler/data/manifest.db') != ''
         env:
           TOKEN: ${{ secrets.DATA_REPO_TOKEN }}
+          GH_TOKEN: ${{ secrets.DATA_REPO_TOKEN }}
         run: |
+          # the new copy is safely up before any old one goes, and before the branch is replaced
+          copy="$RUNNER_TEMP/manifest-$(date -u +%Y%m%dT%H%M%SZ).db.gz"
+          gzip -c "$DB" > "$copy"
+          gh release upload "$DATA_RELEASE" "$copy" --repo "$DATA_REPO"
+          gh api "repos/$DATA_REPO/releases/tags/$DATA_RELEASE" \
+            --jq '[.assets[] | select(.state == "uploaded") | .name] | sort | .[:-7][]' |
+            while read -r old; do gh release delete-asset "$DATA_RELEASE" "$old" --repo "$DATA_REPO" --yes; done
           out="$RUNNER_TEMP/pipeline-data"
           mkdir -p "$out"
-          gzip -c "$DB" > "$out/manifest.db.gz"
           cp -r ../app/site "$out/site"
           cd "$out"
           git init -q -b pipeline-data
           git add -A
           git -c user.name="gradfinder-pipeline" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit -qm "pipeline run ${GITHUB_RUN_ID}: $(date -u +%FT%TZ)"
-          # one commit, replaced each run, so the database never piles up in history
+          # one commit, replaced each run, so old snapshots never pile up in history
           git push -q -f "https://x-access-token:${TOKEN}@github.com/${DATA_REPO}.git" pipeline-data
 
       - name: Put the new site online (Vercel)

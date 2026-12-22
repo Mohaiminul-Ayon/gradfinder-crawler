@@ -12,3 +12,7 @@ Workflow setup (repository settings):
   secret   GEMINI_API_KEY    Gemini API key (extraction is skipped without it)
   secret   DATA_REPO_TOKEN   fine-grained token with Contents read/write on the data repository only
   variable DATA_REPO         owner/name of the private data repository
+
+The database is kept as files on the data repository's "crawler-data" release, newest 7 copies. Create it once:
+  gh release create crawler-data --repo OWNER/NAME --title "Crawler data" --notes "Newest 7 copies of manifest.db" --prerelease
+To go back to an earlier copy, delete the newer files from that release: a run starts from the newest one.
