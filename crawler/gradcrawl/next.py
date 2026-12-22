@@ -3,7 +3,7 @@
     uv run python -m gradcrawl.next --count 5
     uv run python -m gradcrawl.next --no-extract --together 10 --minutes 280   # crawl only, as many as fit in the time
 
-Picks departments with no verified program fact that weren't crawled in the last RECRAWL_DAYS, most CS PhD
+Picks scholarship sources with no page text yet, then departments with no verified program fact that weren't crawled in the last RECRAWL_DAYS, most CS PhD
 graduates first (IPEDS). For each one: discover its pages (time-capped), fetch them, extract its most useful pages
 with Gemini (page cap), verify. --together crawls that many universities side by side: each is its own site, still
 asked for one page per 10 seconds. Crawling
@@ -29,16 +29,20 @@ RECRAWL_DAYS = 14
 
 def pending(conn, count: int, now: datetime | None = None) -> list[str]:
     cutoff = ((now or datetime.now(timezone.utc)) - timedelta(days=RECRAWL_DAYS)).isoformat(timespec="seconds")
-    return [r["id"] for r in conn.execute(
+    awards = [r["id"] for r in conn.execute(
+        "select id from scholarship_sources s where (crawled_at is null or crawled_at < ?) and not exists"
+        " (select 1 from pages g where g.program_id = s.id and g.text is not null) order by rowid", (cutoff,))]
+    return (awards + [r["id"] for r in conn.execute(
         "select p.id from programs p where (p.crawled_at is null or p.crawled_at < ?) and not exists"
         " (select 1 from claims c where c.program_id = p.id and c.kind = 'program' and c.status = 'verified')"
-        " order by coalesce(p.phd_awards, 0) desc, p.id limit ?", (cutoff, count))]
+        " order by coalesce(p.phd_awards, 0) desc, p.id", (cutoff,))])[:count]
 
 
 def batches(conn, ids: list[str], size: int) -> list[list[str]]:
     """Groups of up to `size` universities on different web domains (campuses sharing one take turns)."""
     domain = {r["id"]: domain_of(urlsplit(r["start_url"]).hostname or "") for r in conn.execute(
-        "select p.id, i.start_url from programs p join institutions i on i.id = p.institution_id")}
+        "select p.id, i.start_url from programs p join institutions i on i.id = p.institution_id"
+        " union all select id, json_extract(start_urls, '$[0]') from scholarship_sources")}
     out: list[list[str]] = []
     for pid in ids:
         group = next((g for g in out if len(g) < size and domain[pid] not in {domain[x] for x in g}), None)
@@ -64,8 +68,9 @@ def run(db: str, count: int, discover_minutes: int, pages: int, llm, crawl=crawl
             break  # no new university once the time budget is spent; the next run continues
         codes = {s: crawl(s, db, ",".join(group), discover_minutes, settings) for s in ("discover", "refresh")}
         with conn:
-            conn.executemany("update programs set crawled_at = ? where id = ?",
-                             [(datetime.now(timezone.utc).isoformat(timespec="seconds"), pid) for pid in group])
+            t = datetime.now(timezone.utc).isoformat(timespec="seconds")
+            for table in ("programs", "scholarship_sources"):
+                conn.executemany(f"update {table} set crawled_at = ? where id = ?", [(t, pid) for pid in group])
         for pid in group:
             row = {"program": pid, **codes}
             row["pages"] = conn.execute("select count(*) from pages where program_id = ? and text is not null",

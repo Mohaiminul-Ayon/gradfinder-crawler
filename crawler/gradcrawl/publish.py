@@ -13,6 +13,7 @@ their quotes, source URLs and check times; the snapshot is validated before it i
 
 import argparse
 import json
+import re
 import sys
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta, timezone
@@ -184,19 +185,28 @@ def build(conn, now: datetime | None = None) -> dict:
             prof["nsf"] = {"email": g["email"], "grants": [
                 {**x, "url": f"https://www.nsf.gov/awardsearch/showAward?AWD_ID={x['id']}"} for x in json.loads(g["grants"])]}
 
-    sources = {s["id"]: s for s in conn.execute("select id, name, org from scholarship_sources")}
+    sources = {s["id"]: s for s in conn.execute("select id, name, org, country, start_urls from scholarship_sources order by rowid")}
     sch_apply = defaultdict(list)  # an award's own application pages
     for r in conn.execute("select program_id, url, title from pages where last_success is not null and"
                           " (tags like '%admissions%' or url like '%apply%' or url like '%application%')"
                           " order by depth, length(url)"):
         if r["program_id"] in sources and len(sch_apply[r["program_id"]]) < APPLY_PAGES:
             sch_apply[r["program_id"]].append({"url": r["url"], "title": r["title"]})
+    # every approved award has a card with its official page, even before its facts are read
     scholarships = defaultdict(lambda: {"fields": {}})
+    for i, src in sources.items():
+        scholarships[(i, src["name"])].update(
+            id=i, name=src["name"], source=json.loads(src["start_urls"])[0], org=src["org"],
+            country=src["country"] or "United States", program_id=None, apply_pages=sch_apply[i])
     for c in conn.execute("select * from claims where status = 'verified' and kind = 'scholarship' order by id"):
-        key = (c["program_id"], c["subject"])
         src = sources.get(c["program_id"])
+        if src and same_award(src["name"], c["subject"]):
+            scholarships[(c["program_id"], src["name"])]["fields"][c["field"]] = evidence(c)
+            continue
+        key = (c["program_id"], c["subject"])
         scholarships[key].update(id=f"{c['program_id']}:{c['subject']}", name=c["subject"], source=c["url"],
-                                 org=src["org"] if src else None, program_id=None if src else c["program_id"],
+                                 org=src["org"] if src else None,
+                                 country=(src["country"] if src else None) or "United States", program_id=None if src else c["program_id"],
                                  apply_pages=sch_apply[c["program_id"]] if src else [{"url": c["url"], "title": None}])
         scholarships[key]["fields"][c["field"]] = evidence(c)
 
@@ -215,6 +225,14 @@ def build(conn, now: datetime | None = None) -> dict:
     }
     validate(snapshot)
     return snapshot
+
+
+def same_award(name: str, subject: str) -> bool:
+    """Whether a page's name for an award is our approved award: one name's telling words contain the other's."""
+    a, b = ({w for w in re.findall(r"\w+", re.sub(r"(?<=\w)\.(?=\w)|['’]s\b", "", s.casefold()))} - {
+        "the", "of", "for", "and", "in", "program", "programme", "scholarship", "scholarships", "fellowship", "fellowships",
+        "award", "awards", "programs", "programmes"} for s in (name, subject))
+    return bool(a) and (a <= b or len(b) > 1 and b <= a)
 
 
 PRIVATE_KEYS = {"text", "content_hash", "etag", "fail_count", "reason", "review", "profile", "password", "token"}

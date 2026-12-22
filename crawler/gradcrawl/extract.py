@@ -73,7 +73,8 @@ Each claim: kind, subject, field, value, intake, quote.
   email (the address applicants should write to about admission to this program, such as the graduate
   admissions office or program coordinator; only if written on the page, never a professor's own address).
 - kind "professor", subject = full name. Fields: title, areas (comma-separated research areas), email (only if written).
-- kind "scholarship", subject = award name. Fields: amount, citizenship (any | us_only | listed: Country, Country),
+- kind "scholarship", subject = award name. Fields: amount (with its currency and period as
+  printed, e.g. "€992 a month"), citizenship (any | us_only | listed: Country, Country),
   degree (phd | ms | both), deadline (YYYY-MM-DD with intake if given), documents (comma-separated
   application materials, in the page's own words), letters (number of recommendation letters).
 Leave a fact out if the page doesn't state it. intake is "" when not applicable.
