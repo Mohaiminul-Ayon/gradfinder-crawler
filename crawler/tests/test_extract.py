@@ -170,7 +170,7 @@ def test_scholarship_source_pages_extracted(tmp_path):
     conn = make_db(tmp_path, pages=())
     url = "https://www.award.org/apply"
     with conn:
-        conn.execute("insert into scholarship_sources values ('sch-x', 'X Award', 'X Foundation', '[]', '[]', 't')")
+        conn.execute("insert into scholarship_sources (id, name, org, start_urls, scope, source) values ('sch-x', 'X Award', 'X Foundation', '[]', '[]', 't')")
         conn.execute("insert into pages (program_id, url, tags, first_seen, last_seen, content_hash, text)"
                      " values ('sch-x', ?, 'funding', 'now', 'now', 'h', 'The X Award is open to any citizenship.')", (url,))
         conn.execute("insert into extract_queue (url, content_hash, program_id, queued_at) values (?, 'h', 'sch-x', 't')", (url,))
@@ -223,7 +223,7 @@ def test_scholarship_documents_and_requeue(tmp_path):
     conn = make_db(tmp_path, pages=())
     url = "https://www.award.org/apply"
     with conn:
-        conn.execute("insert into scholarship_sources values ('sch-x', 'X Award', 'X Foundation', '[]', '[]', 't')")
+        conn.execute("insert into scholarship_sources (id, name, org, start_urls, scope, source) values ('sch-x', 'X Award', 'X Foundation', '[]', '[]', 't')")
         conn.execute("insert into pages (program_id, url, tags, first_seen, last_seen, content_hash, text)"
                      " values ('sch-x', ?, 'funding', 'now', 'now', 'h', 'Apply with an essay.')", (url,))
         conn.execute("insert into extract_queue (url, content_hash, program_id, queued_at, done_at)"

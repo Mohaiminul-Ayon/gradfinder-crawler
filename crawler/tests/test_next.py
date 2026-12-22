@@ -41,6 +41,17 @@ def test_pending_is_universities_without_facts_every_two_weeks(tmp_path):
     assert nxt.pending(conn, 10, day(20)) == ["u1-cs", "u3-cs"] and nxt.pending(conn, 1, day(25)) == ["u2-cs"]
 
 
+def test_new_scholarship_sources_come_first(tmp_path):
+    db = make_db(tmp_path)
+    conn = connect(db)
+    with conn:
+        conn.execute("insert into scholarship_sources (id, name, org, country, start_urls, scope, source) values"
+                     " ('sch-x', 'X', 'X', 'Germany', '[\"https://x.org/a\"]', '[]', 't')")
+    assert nxt.pending(conn, 2) == ["sch-x", "u2-cs"]
+    nxt.run(db, 1, 1, 25, None, crawl=lambda *a: 0, together=5)
+    assert nxt.pending(conn, 1) == ["u2-cs"]
+
+
 def test_side_by_side_crawls_keep_shared_domains_apart(tmp_path):
     db = make_db(tmp_path)
     conn = connect(db)

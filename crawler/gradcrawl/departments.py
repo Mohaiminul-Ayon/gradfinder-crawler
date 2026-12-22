@@ -19,7 +19,7 @@ import sys
 from collections import defaultdict
 from pathlib import Path
 
-from gradcrawl.manifest import CRAWLER_DIR, DEFAULT_DB, apply_cohort, as_list, connect
+from gradcrawl.manifest import CRAWLER_DIR, DEFAULT_DB, apply_cohort, apply_scholarships, as_list, connect
 from gradcrawl.scope import Seeds
 
 # Computer and Information Sciences, General; Artificial Intelligence; Computer Science.
@@ -135,6 +135,8 @@ def main(argv=None) -> int:
     report["extra_added"] = add_extra(conn, json.loads(Path(args.extra).read_text(encoding="utf-8")))
     if pages:
         report["department_pages_set"] = set_pages(conn, pages)
+    report["scholarship_sources"] = len(apply_scholarships(
+        conn, json.loads((CRAWLER_DIR / "scholarships.json").read_text(encoding="utf-8"))).depts)
     print(json.dumps(report, indent=2))
     return 0
 

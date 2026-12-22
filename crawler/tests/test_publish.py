@@ -171,7 +171,7 @@ def test_scholarship_how_to_apply(tmp_path):
     conn = db(tmp_path, page=page)
     q = "Apply with an essay, a CV and two letters of recommendation."
     with conn:
-        conn.execute("insert into scholarship_sources values ('sch-x', 'X Award', 'X Foundation', '[]', '[]', 't')")
+        conn.execute("insert into scholarship_sources (id, name, org, start_urls, scope, source) values ('sch-x', 'X Award', 'X Foundation', '[\"https://award.org/\"]', '[]', 't')")
         conn.execute("insert into pages (program_id, url, tags, title, first_seen, last_seen, content_hash, text, last_success)"
                      " values ('sch-x', 'https://award.org/apply/', 'admissions,funding', 'How to apply', 'now', 'now', 'h9', ?, ?)",
                      (page, "2027-01-20T06:00:00+00:00"))
@@ -183,6 +183,7 @@ def test_scholarship_how_to_apply(tmp_path):
     by = {s["name"]: s for s in snap["scholarships"]}
     assert by["X Award"]["fields"]["documents"]["value"] == "essay, CV" and by["X Award"]["fields"]["letters"]["value"] == "2"
     assert by["X Award"]["apply_pages"] == [{"url": "https://award.org/apply/", "title": "How to apply"}]
+    assert by["X Award"]["country"] == by["X Fellowship"]["country"] == "United States"
     assert by["X Fellowship"]["apply_pages"] == [{"url": "https://cs.x.edu/phd/", "title": None}]  # found on a program page
 
 

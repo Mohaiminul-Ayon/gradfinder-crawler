@@ -174,6 +174,7 @@ def connect(db: str | Path) -> sqlite3.Connection:
     conn.executescript(SCHEMA)
     _add_columns(conn, "pages", PAGE_FETCH_COLUMNS)
     _add_columns(conn, "claims", {"detail": "text", "reviewer": "text", "reviewed_at": "text"})
+    _add_columns(conn, "scholarship_sources", {"country": "text", "crawled_at": "text"})
     _add_columns(conn, "programs", {"degrees": "text", "phd_awards": "integer", "crawled_at": "text"})  # degrees: JSON list; awards: IPEDS
     return conn
 
@@ -342,16 +343,19 @@ def apply_scholarships(conn: sqlite3.Connection, data: dict) -> Seeds:
     for s in data.get("sources") or []:
         if any(e.get("purpose") != "scholarship" for e in s.get("scope") or []):
             raise ValueError(f"scholarship {s.get('id')}: scope purpose must be 'scholarship'")
-        depts.append({"id": s.get("id"), "institution": s.get("org"), "department": "Scholarship", "country": "US",
+        depts.append({"id": s.get("id"), "institution": s.get("org"), "department": "Scholarship", "country": s.get("country"),
                       "program": s.get("name"), "start_urls": s.get("start_urls"), "scope": s.get("scope"),
                       "source": approved, "kind": "scholarship"})
     seeds = Seeds(depts)
     with conn:
-        conn.execute("delete from scholarship_sources")
+        ids = [d["id"] for d in seeds.depts]
+        conn.execute(f"delete from scholarship_sources where id not in ({','.join('?' * len(ids))})", ids)
         conn.executemany(
-            "insert into scholarship_sources (id, name, org, start_urls, scope, source) values (?, ?, ?, ?, ?, ?)",
-            [(d["id"], d["program"], d["institution"], json.dumps(d["start_urls"]), json.dumps(d["scope"]), d["source"])
-             for d in seeds.depts])
+            "insert into scholarship_sources (id, name, org, country, start_urls, scope, source) values (?, ?, ?, ?, ?, ?, ?)"
+            " on conflict (id) do update set name = excluded.name, org = excluded.org, country = excluded.country,"
+            " start_urls = excluded.start_urls, scope = excluded.scope, source = excluded.source",  # crawled_at stays
+            [(d["id"], d["program"], d["institution"], d["country"], json.dumps(d["start_urls"]), json.dumps(d["scope"]),
+              d["source"]) for d in seeds.depts])
     return seeds
 
 
@@ -372,8 +376,8 @@ def load_seeds(db: str | Path, only: set[str] | None = None) -> Seeds:
         raise ValueError(f"{db} has no programs; apply a cohort first")
     depts = [{**dict(r), "kind": "program", "start_urls": json.loads(r["start_urls"]), "scope": json.loads(r["scope"])}
              for r in rows]
-    depts += [{"id": s["id"], "institution": s["org"], "department": "Scholarship", "country": "US",
-               "program": s["name"], "start_urls": json.loads(s["start_urls"]), "scope": json.loads(s["scope"]),
+    depts += [{"id": s["id"], "institution": s["org"], "department": "Scholarship",
+               "country": s["country"] or "United States", "program": s["name"], "start_urls": json.loads(s["start_urls"]), "scope": json.loads(s["scope"]),
                "source": s["source"], "kind": "scholarship"} for s in sources]
     return Seeds(depts)
 
