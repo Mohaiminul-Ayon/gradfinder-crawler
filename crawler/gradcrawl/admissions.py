@@ -61,7 +61,7 @@ OTHER_LIST = re.compile(
     r"|\bqualifications\b|how to (?:request|write|ask)|stand-?out|visiting (?:student|scholar)|non-?degree|\bi-20\b"
     r"|(?:data science|information (?:systems|technology)|(?:electrical|software|computer|mechanical|civil) engineering|cyber ?security"
     r"|mathematics|statistics) (?:\w+ )?applicants", re.I)
-OTHER_PAGE = re.compile(r"accelerat|combined|\bdual\b|joint|4 ?\+ ?1|\bb\.?s\.?[ -/]+(?:to[ -])?m\.?s|certificate|minor|undergrad|visiting"
+OTHER_PAGE = re.compile(r"accelerat|(?:fifth|5th)[ -]?year|combined|\bdual\b|joint|4 ?\+ ?1|\bb\.?s\.?[ -/]+(?:to[ -])?m\.?s|certificate|minor|undergrad|visiting"
                         r"|non-?degree|re-?admi|current|enrolled|orientation|assistantship|fellowship|scholarship|\bjobs?\b|transfer", re.I)
 GRADUATE = re.compile(r"(?<!under)(?<!under-)\bgrad(?:uate)?s?\b|(?<!under)graduate|ph\.?d|doctora|\bmasters?\b|master['’]s|\bm\.?s\.?\b|\bmscs\b", re.I)
 PHD = re.compile(r"\bph\.?\s?d|doctora", re.I)
@@ -160,6 +160,8 @@ def word_end(text: str, at: int) -> int:
 VENDOR = re.compile(
     r"(?:^|\.)(?:applyweb\.com|applyyourself\.com|collegenet\.com|liaisoncas\.(?:com|org)|myliaison\.com|gradcas\.org|technolutions\.net"
     r"|applytexas\.org|embark\.com|elluciancrmrecruit\.com)$", re.I)
+# One field's own system on the same hosts: CSDCAS is for speech-language pathology, PTCAS for physical therapy.
+FIELD_SYSTEM = re.compile(r"^(?!gradcas|engineeringcas)\w*(?:cas|caspa|sophas)\d*\.", re.I)
 APPLY_HOST = re.compile(r"^(?:[\w-]*apply[\w-]*|(?:[\w-]*-)?applications?|(?:online|grad(?:uate)?)-?app\w*)$", re.I)
 NOT_AN_APPLICATION = re.compile(r"/register|/portal/(?!.*appl)|/status|/inquiry|/event|/manage|/visit|/account|/fixie/|recommend|/faq|\.pdf$", re.I)
 TRACKING = re.compile(r"^(?:utm_|_g|gclid|fbclid|msclkid)", re.I)
@@ -174,7 +176,7 @@ def is_portal(href: str, domain: str) -> bool:
     if u.scheme not in ("https", "http") or NOT_AN_APPLICATION.search(u.path):
         return False
     if VENDOR.search(host):
-        return True
+        return not FIELD_SYSTEM.match(host)
     if host.endswith(".my.site.com") and re.search(r"/(?:admissions?|apply|application)", u.path, re.I):
         return True
     if host.endswith("calstate.edu") and re.match(r"/apply\b", u.path, re.I):
@@ -242,7 +244,7 @@ def run(conn: sqlite3.Connection) -> dict:
         is_cs = on_cs_page(*page, r["title"])
         if not is_cs and not is_university_wide(r["url"], r["title"]):
             continue
-        facts = [("portal", href, said) for href, said in portals.get(page, [])]
+        facts = [("portal", href, said) for href, said in portals.get(page, []) if is_cs or not ONE_FIELD_LIST.search(said)]
         docs = documents_in(r["text"], not is_cs)
         if docs:
             facts.append(("documents", *docs))

@@ -77,6 +77,10 @@ def test_degrees_come_from_the_page_then_the_words_near_the_fact():
     ("https://gradapply.x.edu/apply/?sr=1", True),
     ("https://www.applyweb.com/xgrad/index.ftl", True),
     ("https://gradcas.liaisoncas.com/applicant-ux/", True),
+    ("https://calstate.cas.myliaison.com/applicant-ux/", True),
+    ("https://engineeringcas.liaisoncas.com/applicant-ux/", True),
+    ("https://csdcas.liaisoncas.com/applicant-ux/", False),  # speech-language pathology only
+    ("https://ptcas.liaisoncas.com/applicant-ux/", False),  # physical therapy only
     ("https://app.applyyourself.com/?id=x-g", True),
     ("https://www.calstate.edu/apply", True),
     ("https://www.x.edu/graduate/apply", False),          # an information page
@@ -198,3 +202,10 @@ def test_a_table_of_every_programs_rules_is_not_the_schools_own_list():
     page = "Applicants must submit the following. " + row
     assert documents_in(page, university_wide=True)
     assert documents_in(page + row * 20, university_wide=True) is None
+
+
+def test_a_link_for_another_field_on_the_graduate_schools_page_is_not_ours(tmp_path):
+    html = '<main><h1>Apply to a graduate program</h1><p>{} <a href="https://apply.x.edu/apply/">Start your application</a></p></main>'
+    url = "https://grad.x.edu/admissions/apply"
+    assert "portal" in offers(make_db(tmp_path / "a", [(url, "How to Apply | Graduate School", html.format("All applicants:"))]))["ms"]
+    assert "portal" not in offers(make_db(tmp_path / "b", [(url, "How to Apply | Graduate School", html.format("Nursing applicants:"))]))["ms"]
