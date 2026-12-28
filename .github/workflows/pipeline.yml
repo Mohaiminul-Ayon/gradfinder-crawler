@@ -127,11 +127,14 @@ jobs:
         if: env.MODE == 'daily' && env.GEMINI_API_KEY != ''
         run: uv run --frozen python -m gradcrawl.extract --db "$DB" run --minutes 180  # prints counts only; claims stay in the private data repo
 
-      - name: Crawl universities without admissions facts, ten side by side (no Gemini)
+      - name: Crawl universities without admissions facts or a documents list, ten side by side (no Gemini)
         if: env.MODE == 'crawl'
         timeout-minutes: 290
         continue-on-error: true # a stuck university must not cost the run's save
         run: uv run --frozen python -m gradcrawl.next --db "$DB" --no-extract --together 10 --discover-minutes 25 --minutes 230 --count 1000
+
+      - name: Find application documents and online application links (plain rules, no Gemini)
+        run: uv run --frozen python -m gradcrawl.admissions --db "$DB"
 
       - name: Verify claims
         run: uv run --frozen python -m gradcrawl.verify --db "$DB" run

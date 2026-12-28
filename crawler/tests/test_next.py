@@ -22,12 +22,12 @@ def make_db(tmp_path):
                          " source, degrees, phd_awards) values (?, ?, 'Computer Science', 'CS', ?, ?, 0, 't', '[\"phd\"]', ?)",
                          (f"u{n}-cs", f"ipeds:{n}", json.dumps([f"https://www.u{n}.edu/"]),
                           json.dumps([{"prefix": f"https://www.u{n}.edu/", "purpose": "institution"}]), awards))
-        # u4 already has an admissions fact
+        # u4 already has an admissions fact and a documents list
         conn.execute("insert into pages (program_id, url, tags, first_seen, last_seen, content_hash, text) values"
-                     " ('u4-cs', 'https://cs.u4.edu/', 'phd', 'now', 'now', 'h', 'x')")
-        conn.execute("insert into claims (program_id, url, content_hash, kind, subject, field, value, value_raw, quote, status,"
-                     " source, created_at) values ('u4-cs', 'https://cs.u4.edu/', 'h', 'program', 'phd', 'gre', 'optional',"
-                     " 'optional', 'GRE is optional.', 'verified', 'gemini', 'now')")
+                     " ('u4-cs', 'https://cs.u4.edu/', 'phd', 'now', 'now', 'h', ?)", (TEXT,))
+        conn.executemany("insert into claims (program_id, url, content_hash, kind, subject, field, value, value_raw, quote, status,"
+                         " source, created_at) values ('u4-cs', 'https://cs.u4.edu/', 'h', 'program', 'phd', ?, ?, ?, 'Submit a CV and transcripts.', 'verified', ?, 'now')",
+                         [("gre", "optional", "optional", "gemini"), ("documents", "CV, transcripts", "CV, transcripts", "manual")])
     conn.close()
     return str(db)
 
@@ -39,6 +39,16 @@ def test_pending_is_universities_without_facts_every_two_weeks(tmp_path):
         conn.execute("update programs set crawled_at = '2027-01-10T00:00:00+00:00' where id = 'u2-cs'")
     day = lambda d: datetime(2027, 1, d, tzinfo=timezone.utc)
     assert nxt.pending(conn, 10, day(20)) == ["u1-cs", "u3-cs"] and nxt.pending(conn, 1, day(25)) == ["u2-cs"]
+
+
+def test_a_university_without_a_documents_list_is_crawled_again(tmp_path):
+    conn = connect(make_db(tmp_path))
+    with conn:
+        conn.execute("delete from claims where field = 'documents'")
+    assert nxt.pending(conn, 10) == ["u2-cs", "u4-cs", "u1-cs", "u3-cs"]
+    with conn:  # the graduate school's list alone doesn't make up for having no facts about the CS program
+        conn.execute("update claims set field = 'documents', source = 'rules'")
+    assert "u4-cs" in nxt.pending(conn, 10)
 
 
 def test_new_scholarship_sources_come_first(tmp_path):

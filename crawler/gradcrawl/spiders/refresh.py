@@ -9,16 +9,24 @@ stored and queued once in extract_queue. A failed fetch never advances last_succ
 MAX_FAILURES failures in a row the page goes to review. Each run is recorded in the runs table.
 """
 
+from urllib.parse import urlsplit
+
 import scrapy
 from scrapy.http import TextResponse
 
 from gradcrawl import links
+from gradcrawl.admissions import portal_links
 from gradcrawl.extract import page_score
 from gradcrawl.manifest import DEFAULT_DB
 from gradcrawl.pagetext import fingerprint, main_text
+from gradcrawl.scope import domain_of
 from gradcrawl.spiders.base import ManifestMixin, now
 
 MAX_FAILURES = 3
+
+
+def may_link_portal(page) -> bool:
+    return bool({"admissions", "grad", "phd"} & set((page["tags"] or "").split(",")))
 
 
 class RefreshSpider(ManifestMixin, scrapy.Spider):
@@ -36,16 +44,17 @@ class RefreshSpider(ManifestMixin, scrapy.Spider):
 
     def pages(self):
         rows = self.conn.execute(
-            "select program_id, url, tags, etag, last_modified, content_hash, fail_count from pages order by program_id, url"
+            "select program_id, url, tags, etag, last_modified, content_hash, fail_count, portal_at from pages order by program_id, url"
         ).fetchall()
         return [r for r in rows if self.only is None or r["program_id"] in self.only]
 
     async def start(self):
         for p in self.pages():
             headers = {}
-            if p["content_hash"] and p["etag"]:
+            known = p["content_hash"] and (p["portal_at"] or not may_link_portal(p))  # else get the whole page once, for its links
+            if known and p["etag"]:
                 headers["If-None-Match"] = p["etag"]
-            if p["content_hash"] and p["last_modified"]:
+            if known and p["last_modified"]:
                 headers["If-Modified-Since"] = p["last_modified"]
             yield scrapy.Request(
                 p["url"], self.parse, errback=self.on_error, headers=headers, dont_filter=True,
@@ -70,10 +79,15 @@ class RefreshSpider(ManifestMixin, scrapy.Spider):
                 "update pages set etag = ?, last_modified = ?, last_success = ?, last_attempt = ?, fail_count = 0"
                 " where program_id = ? and url = ?", (etag, modified, t, t, page["program_id"], page["url"]))
             if "faculty" in (page["tags"] or "") and (h != page["content_hash"] or not self.conn.execute(
-                    "select 1 from page_links where program_id = ? and url = ? limit 1",
+                    "select 1 from page_links where program_id = ? and url = ? and kind != 'portal' limit 1",
                     (page["program_id"], page["url"])).fetchone()):
                 anchors = [(a.attrib.get("href"), " ".join(a.css("::text").getall())) for a in response.css("a[href]")]
                 links.save(self.conn, page["program_id"], page["url"], links.page_links(response.url, anchors))
+            if may_link_portal(page):
+                links.save(self.conn, page["program_id"], page["url"], portal_links(
+                    response.url, response.text, domain_of(urlsplit(page["url"]).hostname or "")), portal=True)
+                self.conn.execute("update pages set portal_at = ? where program_id = ? and url = ?",
+                                  (t, page["program_id"], page["url"]))
             if h == page["content_hash"]:
                 self.counts["unchanged"] += 1
                 return

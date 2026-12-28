@@ -188,3 +188,19 @@ def test_faculty_page_links_are_kept(tmp_path):
     conn = connect(db)
     got = {(r["href"], r["kind"]) for r in conn.execute("select href, kind from page_links")}
     assert got == {("https://cs.x.edu/people/ada", "name"), ("https://www.linkedin.com/in/ada/", "linkedin")}
+
+
+# Application links: a page last read before they were saved is read whole once more, then only when it changes
+def test_admissions_page_is_read_once_for_application_links(tmp_path):
+    db = make_db(tmp_path)
+    page = html().replace("</main>", '<p>Start your <a href="https://gradapply.x.edu/apply/">graduate application here</a></p></main>')
+    fetch(RefreshSpider(db=str(db)), page, headers={"ETag": '"v1"'})
+    assert row(db, "select href, kind from page_links")[:] == ("https://gradapply.x.edu/apply/", "portal")
+    assert requests(RefreshSpider(db=str(db)))[0].headers.get("If-None-Match") == b'"v1"'
+    conn = connect(db)
+    with conn:
+        conn.execute("update pages set portal_at = null")
+    conn.close()
+    assert requests(RefreshSpider(db=str(db)))[0].headers.get("If-None-Match") is None
+    fetch(RefreshSpider(db=str(db)), html(), headers={"ETag": '"v2"'})
+    assert row(db, "select count(*) from page_links")[0] == 0  # the link is gone from the page

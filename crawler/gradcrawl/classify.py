@@ -7,7 +7,7 @@ TAGS = {
     # "application" alone is too broad ("Computing Applications"); only application requirements/deadlines count.
     "admissions": re.compile(
         r"admission|\bapply\b|how-to-apply|deadline|prospective"
-        r"|application[\s_-]*(?:requirements|deadlines?|process|procedures?|materials|instructions)", re.I),
+        r"|application[\s_-]*(?:requirements|deadlines?|process|procedures?|materials|instructions|check-?list|documents|steps|faqs?)", re.I),
     "funding": re.compile(r"funding|financial|assistantship|fellowship|scholarship|stipend|tuition", re.I),
     "faculty": re.compile(r"faculty|professors", re.I),
     "phd": re.compile(r"\bph\.?\s?d\b|doctoral|doctorate", re.I),
@@ -40,6 +40,11 @@ GRADUATE = re.compile(r"(?<!under)graduate|prospective|degrees?|programs?", re.I
 CHATTER = re.compile(r"news|blog|\bstor(?:y|ies)\b|\bevents?\b|calendar|seminar|\btalks?\b|awards?\b|honors|recognition|alumni"
                      r"|\bgiv(?:e|ing)\b|donor|publication|\bthes[ie]s\b|dissertation|qualifying|postdoc|outgoing|\bjobs?\b|hiring", re.I)
 PEOPLE_LIST = re.compile(r"faculty|professors|people|directory", re.I)
+# Pages that say what an application needs: "how to apply", "admission requirements", "checklist", "graduate FAQ".
+HOW_TO_APPLY = re.compile(
+    r"how[\s_-]*(?:to|do i|can i)?[\s_-]*apply|\bapply(?:ing)?\b|check-?\s?list|application[\s_-]*(?:\w+[\s_-]+)?"
+    r"(?:requirements?|materials|process|procedures?|instructions|steps|documents)|admissions?[\s_-]*(?:\w+[\s_-]+)?"
+    r"(?:requirements?|process|procedures?|faqs?)|(?:requirements?|faqs?)[\s_-]*(?:for[\s_-]*)?(?:graduate[\s_-]*)?admission", re.I)
 
 
 def crawl_value(url: str, text: str = "") -> int:
@@ -48,6 +53,8 @@ def crawl_value(url: str, text: str = "") -> int:
     tags, last = set(classify(url, text)), url.rstrip("/").rsplit("/", 1)[-1]
     if CHATTER.search(url) or CHATTER.search(text):
         return 11
+    if HOW_TO_APPLY.search(url) or HOW_TO_APPLY.search(text):
+        return 45
     if {"admissions", "funding"} & tags:
         return 40
     if {"phd", "grad"} & tags or GRADUATE.search(last) or GRADUATE.search(text):
@@ -126,6 +133,31 @@ def page_subject(url: str, title: str | None) -> str | None:
         if OTHER_FIELD.search(part):
             return "other"
     return "cs" if site_is_cs or is_cs(u.path + " " + (u.hostname or "")) or CS_WEAK.search(u.query) else None
+
+
+# The graduate school's own admissions pages: every word of the address is a general one, so a page of the art department
+# or the business school never counts. Matched on the letters only, since sites join words ("/graduateadmissions/").
+GENERAL_HOST = re.compile(
+    r"(?:www|web|graduate|grad|school|schools|studies|division|div|education|admissions?|apply|catalog|catalogue|bulletin|coursecat"
+    r"|gsas|gs|ogs|oge|academics|office|of|gp)*", re.I)
+GENERAL_PATH = re.compile(
+    r"(?:graduates?|grad|gsas|dgs|schools?|studies|divisions?|education|admissions?|admitted|aid|financial|apply|applying|applicants?|applications?"
+    r"|academics?|catalog|prospective|future|new|first|time|students?|international|domestic|doctoral|doctorate|phd|masters?|degrees?"
+    r"|programs?|how|to|do|i|the|and|of|for|a|as|your|complete|online|process|procedures?|requirements?|materials|documents|required"
+    r"|check|lists?|steps?|instructions?|faqs?|frequently|asked|questions|information|info|general|overview|policies|deadlines?"
+    r"|index|home|default|html?|php|aspx?|cfm|jsp|shtml|www|en)*", re.I)
+OTHER_UNIT = re.compile(r"\b(?:department|college|school|program|center|institute|office) (?:of|for|in) (?!the graduate|graduate|admission|professional|advanced)", re.I)
+
+
+def is_university_wide(url: str, title: str | None) -> bool:
+    """The graduate school's general admissions page, whose rules hold for every graduate program of the university."""
+    u = urlsplit(url)
+    host = re.sub(r"[^a-z.]", "", ".".join((u.hostname or "").split(".")[:-2]).lower()).replace(".", "")
+    path = re.sub(r"[^a-z]", "", unquote(u.path).lower())
+    return bool(not u.query and GENERAL_HOST.fullmatch(host) and GENERAL_PATH.fullmatch(path)
+                and re.search(r"(?<!under)grad|doctora|phd|master", f"{url} {title or ''}", re.I)
+                and re.search(r"admission|appl(?:y|ic)|requirement|check-?list|prospective|future", f"{u.path} {title or ''}", re.I)
+                and not OTHER_UNIT.search(title or "") and page_subject(url, title) is None)
 
 
 CS_DEPARTMENT_TITLE = re.compile(r"(?<!engineering and )(?<!engineering & )(?:" + CS_NAME.pattern + ")", re.I)

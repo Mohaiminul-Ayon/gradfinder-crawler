@@ -38,8 +38,9 @@ def page_links(base: str, anchors) -> list[tuple[str, str, str]]:
     return sorted(out)
 
 
-def save(conn, program_id: str, url: str, links) -> None:
-    conn.execute("delete from page_links where program_id = ? and url = ?", (program_id, url))
+def save(conn, program_id: str, url: str, links, portal: bool = False) -> None:
+    """Replace the page's professor links, or with portal=True its application links (gradcrawl.admissions)."""
+    conn.execute("delete from page_links where program_id = ? and url = ? and (kind = 'portal') = ?", (program_id, url, portal))
     conn.executemany("insert or ignore into page_links (program_id, url, href, text, kind) values (?, ?, ?, ?, ?)",
                      [(program_id, url, h, t, k) for h, t, k in links])
 

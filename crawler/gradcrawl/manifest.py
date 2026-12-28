@@ -100,12 +100,12 @@ create table if not exists runs (            -- E1-04.10: audit of every refresh
   changed integer default 0,
   failed integer default 0
 );
-create table if not exists page_links (      -- links on faculty pages: profile, website, scholar, linkedin
+create table if not exists page_links (      -- links on faculty pages (profile, website, scholar, linkedin) and application links
   program_id text not null,
-  url text not null,                         -- the faculty page
+  url text not null,                         -- the page the link is on
   href text not null,
   text text not null,
-  kind text not null,                        -- name | website | scholar | linkedin
+  kind text not null,                        -- name | website | scholar | linkedin | portal (online application)
   primary key (program_id, url, href, kind)
 );
 create table if not exists csrankings_faculty (  -- from CSRankings (not from the university's page)
@@ -183,6 +183,7 @@ def connect(db: str | Path) -> sqlite3.Connection:
 PAGE_FETCH_COLUMNS = {
     "etag": "text", "last_modified": "text", "content_hash": "text", "text": "text",
     "last_success": "text", "last_attempt": "text", "fail_count": "integer default 0", "changed_at": "text",
+    "portal_at": "text",  # when the page was last read for application links
 }
 
 
