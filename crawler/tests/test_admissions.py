@@ -191,3 +191,10 @@ def test_how_to_apply_pages_come_first(tmp_path):
     with conn:
         conn.execute("insert into extract_queue select url, content_hash, program_id, 'now', null from pages")
     assert [r["url"][-1] for r in queue(conn, 10)] == ["b", "a"]
+
+
+def test_a_table_of_every_programs_rules_is_not_the_schools_own_list():
+    row = "Plant Science, MS Admission Criteria: Transcripts/ Personal Statement/ 3 Letters of Recommendation Apply by May 1. "
+    page = "Applicants must submit the following. " + row
+    assert documents_in(page, university_wide=True)
+    assert documents_in(page + row * 20, university_wide=True) is None

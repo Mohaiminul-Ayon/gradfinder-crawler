@@ -67,6 +67,7 @@ GRADUATE = re.compile(r"(?<!under)(?<!under-)\bgrad(?:uate)?s?\b|(?<!under)gradu
 PHD = re.compile(r"\bph\.?\s?d|doctora", re.I)
 MS = re.compile(r"\bmaster|\bm\.?\s?s\.?c?\b|\bmscs\b|\bmcs\b|\bm\.?eng\b", re.I)
 GAP, REACH, MAX_QUOTE = 500, 2500, 390
+PROGRAM_TABLE = 16  # a general page that names letters this often lists each program's own rules, not the school's
 
 
 def degrees_of(url: str, title: str | None, near: str = "") -> list[str]:
@@ -81,6 +82,8 @@ def degrees_of(url: str, title: str | None, near: str = "") -> list[str]:
 def documents_in(text: str, university_wide: bool = False) -> tuple[str, str] | None:
     """(comma-separated documents in the page's words, quote) of the page's fullest list of required documents."""
     text = " ".join(text.split())
+    if university_wide and len(DOCUMENT["letters"].findall(text)) >= PROGRAM_TABLE:
+        return None
     hits = sorted((m.start(), m.end(), kind) for kind, rx in DOCUMENT.items() for m in rx.finditer(text)
                   if not (university_wide and kind in ONE_FIELD))
     hits = [h for h in hits if not NOT_NEEDED_AFTER.search(text[h[1]:h[1] + 80])
