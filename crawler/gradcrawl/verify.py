@@ -17,10 +17,12 @@ import re
 import sqlite3
 import sys
 from datetime import date
+from urllib.parse import urlsplit
 
-from gradcrawl.classify import in_cs_department, page_subject
+from gradcrawl.admissions import NAMES_DOCUMENT, is_portal
+from gradcrawl.classify import in_cs_department, is_university_wide, page_subject
 from gradcrawl.manifest import DEFAULT_DB, connect
-from gradcrawl.scope import department_sites, on_site
+from gradcrawl.scope import department_sites, domain_of, on_site
 from gradcrawl.spiders.base import now
 
 MAX_QUOTE = 400
@@ -147,6 +149,8 @@ def check_funding(c: dict) -> str | None:
     q, f, v, detail = normalize(c["quote"]), c["field"], c["value"], c["detail"]
     if f in ("stipend_usd", "application_fee_usd", "tuition_usd") and not number_in_quote(v, c["quote"]):
         return "amount not in quote"
+    if f == "tuition_usd" and not re.search(rf"\$ ?{v}(?![\d])|(?<![\d.]){v}(?:\.00)? ?(?:usd|dollars)", q.replace(",", "")):
+        return "tuition is not an amount of money in the quote"  # "30 credit hours" is not a price
     if f == "funding_years" and not count_in_quote(v, c["quote"]):
         return "duration not in quote"
     if f == "funding" and v == "full":
@@ -186,6 +190,10 @@ def check_other(c: dict, page: str) -> str | None:
         missing = [x for x in c["value"].split(",") if normalize(x) not in q and normalize(x).rstrip("s") not in q]
         if missing:
             return "documents not in quote"
+        if not NAMES_DOCUMENT.search(c["value"]):
+            return "no application document named"  # only page titles, such as "MS degree, PhD Handbook"
+    if c["field"] == "portal" and not is_portal(c["value"], domain_of(urlsplit(c["url"]).hostname or "")):
+        return "not an application link"
     if c["field"] == "letters" and not count_in_quote(c["value"], c["quote"]):
         return "letter count not in quote"
     if c["field"] == "english_min":
@@ -238,6 +246,12 @@ def cs_pages(conn):
 
 
 NOT_CS = "page is not about computer science"
+UNIVERSITY_WIDE = ("documents", "portal")  # the same for every graduate program, so the graduate school's page proves them
+
+
+def on_topic(on_cs_page, r, title: str | None) -> bool:
+    return on_cs_page(r["program_id"], r["url"], title, r["kind"]) or (
+        r["kind"] == "program" and r["field"] in UNIVERSITY_WIDE and is_university_wide(r["url"], title))
 
 
 def reject_other_departments(conn, on_cs_page, t: str) -> int:
@@ -245,9 +259,9 @@ def reject_other_departments(conn, on_cs_page, t: str) -> int:
     back to verified first, so a date that only clashed with another department's is published again."""
     conn.execute("update claims set status = 'verified', reason = null where status = 'conflict' and reviewer is null")
     bad = [(NOT_CS, t, r["id"]) for r in conn.execute(
-        "select c.id, c.program_id, c.url, c.kind, p.title from claims c left join pages p on p.url = c.url and p.program_id = c.program_id"
+        "select c.id, c.program_id, c.url, c.kind, c.field, p.title from claims c left join pages p on p.url = c.url and p.program_id = c.program_id"
         " where c.status = 'verified' and c.kind in ('program', 'professor') and c.reviewer is null").fetchall()
-        if not on_cs_page(r["program_id"], r["url"], r["title"], r["kind"])]
+        if not on_topic(on_cs_page, r, r["title"])]
     conn.executemany("update claims set status = 'rejected', reason = ?, verified_at = ? where id = ?", bad)
     return len(bad)
 
@@ -260,6 +274,10 @@ def run(conn: sqlite3.Connection) -> dict:
             "update claims set status = 'superseded', verified_at = ? where status in ('pending', 'verified', 'conflict')"
             " and content_hash != (select content_hash from pages p where p.url = claims.url and p.program_id = claims.program_id)",
             (t,)).rowcount
+        # published before today's rules on what counts as a price or a document: judged again
+        conn.execute("update claims set status = 'pending' where status = 'verified' and reviewer is null"
+                     " and kind = 'program' and field in ('tuition_usd', 'documents', 'portal') and exists"
+                     " (select 1 from pages p where p.url = claims.url and p.program_id = claims.program_id)")
         rows = conn.execute(
             "select c.*, p.text as page, p.title as page_title from claims c"
             " join pages p on p.url = c.url and p.program_id = c.program_id"
@@ -269,8 +287,7 @@ def run(conn: sqlite3.Connection) -> dict:
         for r in rows:
             c = {**dict(r), "detail": json.loads(r["detail"] or "{}")}
             reason = verify_claim(c, r["page"] or "")
-            if not reason and c["kind"] in ("program", "professor") and not on_cs_page(
-                    c["program_id"], c["url"], r["page_title"], c["kind"]):
+            if not reason and c["kind"] in ("program", "professor") and not on_topic(on_cs_page, c, r["page_title"]):
                 reason = NOT_CS
             if reason:
                 counts["rejected"] += 1

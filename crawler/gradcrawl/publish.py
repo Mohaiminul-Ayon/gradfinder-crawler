@@ -20,6 +20,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from gradcrawl import links
+from gradcrawl.admissions import DOCUMENT
 from gradcrawl.manifest import DEFAULT_DB, connect
 from gradcrawl.papers import norm
 from gradcrawl.verify import cs_pages
@@ -53,17 +54,27 @@ def evidence(c) -> dict:
             "reviewed": bool(c["reviewer"])}  # a reviewer's name is not public
 
 
+def best(got: list, is_cs) -> dict:
+    """The evidence to show when several pages state it: a CS page before the graduate school's, then the fullest list of
+    documents or the link most pages give, then the newest. scope "university" marks the graduate school's general rule."""
+    said = Counter(c["value"] for c in got)
+    c = max(got, key=lambda c: (is_cs(c), sum(bool(rx.search(c["value"])) for rx in DOCUMENT.values()), said[c["value"]], c["id"]))
+    return evidence(c) if is_cs(c) else {**evidence(c), "scope": "university"}
+
+
 def build(conn, now: datetime | None = None) -> dict:
     now = now or datetime.now(timezone.utc)
     cycles = intakes(now.date())
     claims = defaultdict(list)
-    for c in conn.execute("select * from claims where status in ('verified', 'conflict') order by id"):
+    for c in conn.execute("select c.*, p.title as page_title from claims c left join pages p on p.url = c.url"
+                          " and p.program_id = c.program_id where c.status in ('verified', 'conflict') order by c.id"):
         claims[c["program_id"]].append(c)
     checks = {r["program_id"]: r for r in conn.execute(
         "select program_id, max(last_success) as last_success, sum(coalesce(fail_count, 0) > 0) as failing,"
         " count(*) as pages from pages group by program_id")}
     apply_pages = defaultdict(list)  # official CS admissions pages that answer "how do I apply?"
     on_cs_page = cs_pages(conn)
+    is_cs = lambda c: on_cs_page(c["program_id"], c["url"], c["page_title"])  # noqa: E731
     for r in conn.execute("select program_id, url, title from pages where tags like '%admissions%'"
                           " and last_success is not null order by (tags like '%phd%') desc, depth, url"):
         if len(apply_pages[r["program_id"]]) < APPLY_PAGES and on_cs_page(r["program_id"], r["url"], r["title"]):
@@ -119,7 +130,10 @@ def build(conn, now: datetime | None = None) -> dict:
             for f in REQUIREMENT_FIELDS:
                 got = [c for c in mine if c["field"] == f and c["status"] == "verified"]
                 if got:
-                    offer["requirements"][f] = evidence(got[-1])
+                    offer["requirements"][f] = best(got, is_cs) if f == "documents" else evidence(got[-1])
+            got = [c for c in mine if c["field"] == "portal" and c["status"] == "verified"]
+            if got:
+                offer["portal"] = best(got, is_cs)  # where the online application is filled in, with the page that links to it
             got = [c for c in mine if c["field"] == "email" and c["status"] == "verified"]
             if got:
                 offer["contact"] = evidence(got[-1])  # admissions address for applicants, with its quote
@@ -153,7 +167,7 @@ def build(conn, now: datetime | None = None) -> dict:
     for key, prof in professors.items():
         prof["links"] = {}
         for u in sorted(pages_of[key]):
-            rows = conn.execute("select href, text, kind from page_links where program_id = ? and url = ?", (key[0], u)).fetchall()
+            rows = conn.execute("select href, text, kind from page_links where program_id = ? and url = ? and kind != 'portal'", (key[0], u)).fetchall()
             for name in names_of[key]:
                 for k, v in links.for_professor(rows, name, single=len(on_page[(key[0], u)]) == 1).items():
                     prof["links"].setdefault(k, v)
@@ -218,6 +232,8 @@ def build(conn, now: datetime | None = None) -> dict:
             "departments": len(programs),
             "open": sum(any(i.get("status") == "open" for o in p["offers"].values() for i in o["intakes"].values())
                         for p in programs),
+            "with_documents": sum(any("documents" in o["requirements"] for o in p["offers"].values()) for p in programs),
+            "with_portal": sum(any("portal" in o for o in p["offers"].values()) for p in programs),
             "professors": len(professors), "scholarships": len(scholarships),
             "professors_from_csrankings": sum("csrankings" in p for p in professors.values()),
             "professors_with_nsf_grants": sum("nsf" in p for p in professors.values()),

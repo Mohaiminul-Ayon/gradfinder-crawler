@@ -114,6 +114,9 @@ def test_professor_and_scholarship_and_requirements():
     page = PAGE + " " + req
     assert check("documents", "statement of purpose, unofficial transcripts, CV, letters of recommendation", req, page=page) is None
     assert check("documents", "statement of purpose, writing sample", req, page=page) == "documents not in quote"
+    titles = "Read the PhD Handbook. Dual MS degree options."
+    assert check("documents", "MS degree, PhD Handbook", titles, page=titles) == "no application document named"
+    assert check("documents", "essay on goals", "Send an essay on goals.", page="Send an essay on goals.") is None
     assert check("letters", "3", req, page=page) is None
     assert check("letters", "2", req, page=page) == "letter count not in quote"
     assert check("documents", "statement of purpose, CV", req, page=page, kind="scholarship", subject="X Award") is None
@@ -253,3 +256,15 @@ def test_reviewer_sign_off(tmp_path):
         decide(conn, cid, " ", accept=False)
     with pytest.raises(ValueError):
         decide(conn, 999, "Founder", accept=False)
+
+
+@pytest.mark.parametrize("value,quote,ok", [
+    ("30", "Credits 30 credit hours", False),  # Arizona State Digital Immersion
+    ("48", "Minimum Hours 48", False),
+    ("30", "30 credits at $1,200 per credit", False),
+    ("1200", "30 credits at $1,200 per credit", True),
+    ("24500", "Tuition is $24,500.00 a year", True),
+    ("24500", "Tuition is 24,500 USD a year", True),
+])
+def test_tuition_is_money_not_credits(value, quote, ok):
+    assert (check("tuition_usd", value, quote, page=quote) is None) == ok

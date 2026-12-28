@@ -1,9 +1,9 @@
-"""Crawl the universities that have no admissions facts yet: find pages, fetch, extract, verify.
+"""Crawl the universities that have no admissions facts or no list of application documents yet: find pages, fetch, extract, verify.
 
     uv run python -m gradcrawl.next --count 5
     uv run python -m gradcrawl.next --no-extract --together 10 --minutes 280   # crawl only, as many as fit in the time
 
-Picks scholarship sources with no page text yet, then departments with no verified program fact that weren't crawled in the last RECRAWL_DAYS, most CS PhD
+Picks scholarship sources with no page text yet, then departments with no verified program fact or no documents list that weren't crawled in the last RECRAWL_DAYS, most CS PhD
 graduates first (IPEDS). For each one: discover its pages (time-capped), fetch them, extract its most useful pages
 with Gemini (page cap), verify. --together crawls that many universities side by side: each is its own site, still
 asked for one page per 10 seconds. Crawling
@@ -33,8 +33,9 @@ def pending(conn, count: int, now: datetime | None = None) -> list[str]:
         "select id from scholarship_sources s where (crawled_at is null or crawled_at < ?) and not exists"
         " (select 1 from pages g where g.program_id = s.id and g.text is not null) order by rowid", (cutoff,))]
     return (awards + [r["id"] for r in conn.execute(
-        "select p.id from programs p where (p.crawled_at is null or p.crawled_at < ?) and not exists"
-        " (select 1 from claims c where c.program_id = p.id and c.kind = 'program' and c.status = 'verified')"
+        "select p.id from programs p where (p.crawled_at is null or p.crawled_at < ?) and (not exists"
+        " (select 1 from claims c where c.program_id = p.id and c.kind = 'program' and c.status = 'verified' and c.source != 'rules')"
+        " or not exists (select 1 from claims c where c.program_id = p.id and c.field = 'documents' and c.kind = 'program' and c.status = 'verified'))"
         " order by coalesce(p.phd_awards, 0) desc, p.id", (cutoff,))])[:count]
 
 

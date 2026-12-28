@@ -17,6 +17,7 @@ from datetime import date
 from itertools import zip_longest
 from pathlib import Path
 
+from gradcrawl.classify import HOW_TO_APPLY
 from gradcrawl.manifest import CRAWLER_DIR, DEFAULT_DB, connect
 from gradcrawl.spiders.base import now
 
@@ -211,7 +212,7 @@ def page_score(r) -> float:
     """Most useful first when the model quota is short: admissions and funding pages, then faculty lists."""
     t, u = r["tags"] or "", r["url"]
     return (3 * ("admissions" in t) + 2 * ("funding" in t) + ("phd" in t) + ("grad" in t) + ("faculty" in t)
-            + 2 * bool(GOOD_URL.search(u)) - 4 * bool(NOISE_URL.search(u)) - 0.3 * u.count("/"))
+            + 2 * bool(GOOD_URL.search(u)) + 2 * bool(HOW_TO_APPLY.search(u)) - 4 * bool(NOISE_URL.search(u)) - 0.3 * u.count("/"))
 
 
 def queue(conn: sqlite3.Connection, limit: int, program_id: str | None = None):
@@ -225,13 +226,15 @@ def queue(conn: sqlite3.Connection, limit: int, program_id: str | None = None):
         " left join scholarship_sources s on s.id = q.program_id"  # external award pages have no program row
         " where q.done_at is null and p.content_hash = q.content_hash and (i.id is not null or s.id is not null)"
         " and (? is null or q.program_id = ?) order by q.queued_at", (program_id, program_id)).fetchall()
+    from gradcrawl.admissions import documents_in
     from gradcrawl.verify import cs_pages
 
     on_cs_page = cs_pages(conn)  # another department's page would only be rejected later: don't spend quota on it
     rows = [r for r in rows if r["source_id"]
             or on_cs_page(r["program_id"], r["url"], r["title"], "professor" if "faculty" in (r["tags"] or "") else "program")]
     by_program: dict[str, list] = {}
-    for r in sorted(rows, key=page_score, reverse=True):
+    # a page that really lists the application documents usually states the other requirements too
+    for r in sorted(rows, key=lambda r: page_score(r) + 3 * bool(documents_in(r["text"] or "")), reverse=True):
         by_program.setdefault(r["program_id"], []).append(r)
     turns = [r for tier in zip_longest(*by_program.values()) for r in tier if r is not None]
     return turns[:limit]

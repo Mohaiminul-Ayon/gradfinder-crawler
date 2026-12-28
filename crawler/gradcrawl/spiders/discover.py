@@ -20,7 +20,7 @@ import scrapy
 from scrapy.http import TextResponse
 from scrapy.spiders import SitemapSpider
 
-from gradcrawl.classify import FUNDING_BODY, TAGS, classify, crawl_value, is_cs, is_facet, is_hub, is_nav, is_skipped
+from gradcrawl.classify import FUNDING_BODY, HOW_TO_APPLY, TAGS, classify, crawl_value, is_cs, is_facet, is_hub, is_nav, is_skipped, is_university_wide
 from gradcrawl.manifest import DEFAULT_DB
 from gradcrawl.scope import department_sites, normalize, on_site
 from gradcrawl.spiders.base import ManifestMixin
@@ -76,14 +76,15 @@ class DiscoverSpider(ManifestMixin, SitemapSpider):
     @staticmethod
     def keep(url: str, title: str, purpose: str, in_dept: bool = False) -> bool:
         """Under whole-institution scope, record only CS pages and graduate-school-wide pages."""
-        return purpose != "institution" or in_dept or is_cs(url, title) or "graduate" in f"{url} {title}".lower()
+        return purpose != "institution" or in_dept or is_cs(url, title) or "graduate" in f"{url} {title}".lower() \
+            or is_university_wide(url, title)
 
     @staticmethod
     def wanted(link: str, text: str, purpose: str, on_cs_page: bool) -> bool:
         """Whether to follow a link. From a university homepage, head for the CS department first."""
         if purpose != "institution" or on_cs_page:
             return bool(classify(link, text)) or is_hub(link, text)
-        return is_cs(link, text) or is_nav(link, text)
+        return is_cs(link, text) or is_nav(link, text) or is_university_wide(link, text)
 
     @staticmethod
     def priority(link: str, text: str, nav_counts: bool, in_dept: bool = False) -> int:
@@ -91,6 +92,8 @@ class DiscoverSpider(ManifestMixin, SitemapSpider):
         tagged pages (graduate-school-wide), so a crawl from a homepage reaches the department early."""
         if in_dept or is_cs(link, text):
             return crawl_value(link, text)
+        if is_university_wide(link, text) and HOW_TO_APPLY.search(f"{link} {text}"):
+            return 38  # the graduate school's own list of what to send, before the CS degree pages
         if nav_counts and is_nav(link, text):
             return 10
         return 5 if classify(link, text) else 0
