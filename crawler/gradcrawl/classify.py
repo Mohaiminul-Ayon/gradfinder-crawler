@@ -91,7 +91,7 @@ def is_nav(url: str, text: str = "") -> bool:
 # What one page is about, for deciding whose facts it states. Broad CS words above find pages; these judge them:
 # "Health Informatics MS" and "PhD in Civil Engineering | College of Engineering and Computing" aren't CS pages.
 CS_NAME = re.compile(r"computer\s*(?:[\w&,]+\s+){0,3}sciences?|computing (?:and|&) information sciences?"
-                     r"|\b(?:cs|csc|mscs|mcs|eecs|cise|scs|csee)\b", re.I)
+                     r"|\b(?:cs|csc|mscs|mcs|eecs|cise|scs|csee)\b|\bc\.s\.", re.I)
 CS_WEAK = re.compile(r"computing|artificial intelligence|\bai\b", re.I)  # counts unless another field is named beside it
 OTHER_FIELD = re.compile(
     r"informatics|\bbio|genom|health|nursing|medic|cyber\s?security|\bgam(?:e|ing)|robotics|human[- ]computer|curriculum"
@@ -107,7 +107,7 @@ DEGREE = re.compile(r"\bph\.?\s?d|doctor|master|\bm\.?s\.?\b|\bmcs\b|degree|prog
 DEGREE_WORDS = r"(?:ph\.?\s?d\.?|doctorate|m\.?\s?s\.?c?\.?|m\.?a\.?|m\.?eng\.?|(?:master|doctor)(?:['’]?s)?(?: of (?:science|arts|philosophy|engineering))?)"
 DEGREE_IN = re.compile(rf"\b{DEGREE_WORDS}(?: degrees?| programs?)? in (?P<field>[^|(.;:]+)", re.I)
 DEGREE_OF = re.compile(r"\bmaster of (?!science|arts|engineering|comput|comp\b|philosophy|professional)(?P<field>[^|(.;:]+)", re.I)
-FIELD_DEGREE = re.compile(r"^(?P<field>[^|(.;:]+?),? \(?(?:M\.?S\.?|M\.?A\.?|Ph\.?D\.?)\)?$")
+FIELD_DEGREE = re.compile(r"^(?P<field>[^|(.;:]+?),? \(?(?:M\.?S\.?|M\.?A\.?)\)?$")  # not PhD: that is mostly a person's name
 NO_FIELD = re.compile(r"^(?:the|our|your|an?|one|two|four|five|\d|spring|fall|summer|winter|online|graduate|admission|how|apply|school|college|department|master|doctor\w*|ph\.?d)\b", re.I)
 
 

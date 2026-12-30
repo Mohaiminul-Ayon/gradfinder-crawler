@@ -220,6 +220,8 @@ def test_program_facts_only_from_cs_pages(tmp_path):
     ("https://cec.fiu.edu/online-ms-in-construction-management/", "Online MS in Construction Management | FIU College of Engineering & Computing", "other"),
     ("https://computing.engineering.uconn.edu/master-of-science-ms/", "Master of Science (M.S.) | School of Computing | UConn", "cs"),
     ("https://website.cs.vt.edu/academic/graduate/doctorate.html", "Doctorate (Ph.D.) | Computer Science | Virginia Tech", "cs"),
+    ("https://computing.engineering.uconn.edu/person/jeffrey-chuang-ph-d/", "Jeffrey Chuang, Ph.D. | School of Computing | UConn", "cs"),
+    ("https://catalog.uwm.edu/engineering-phd/", "Engineering, PhD: Computer Science | UW-Milwaukee Academic Catalog", "cs"),
     ("https://www.cs.jhu.edu/masters-artificial-intelligence/", "Master of Science in Engineering, Artificial Intelligence - Department of Computer Science", "cs"),
 ])
 def test_page_subject(url, title, subject):
