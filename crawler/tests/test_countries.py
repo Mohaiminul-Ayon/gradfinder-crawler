@@ -9,7 +9,7 @@ from gradcrawl.extract import run as extract, store_claims
 from gradcrawl.manifest import CRAWLER_DIR, apply_country, connect, load_seeds
 from gradcrawl.next import pending
 from gradcrawl.publish import build
-from gradcrawl.verify import cs_pages, run
+from gradcrawl.verify import cs_pages, dates_in, run
 
 URL = "https://www.uni-x.de/en/informatics-master/"
 UNI = {"approved": "checked", "country": "Germany", "code": "de", "universities": [
@@ -112,3 +112,14 @@ def test_only_approved_pages_and_those_below_them_prove_facts(tmp_path):
     ok = cs_pages(make(tmp_path))
     assert ok("de-x-cs", URL, "Informatics") and ok("de-x-cs", URL + "apply/", "How to apply")
     assert not ok("de-x-cs", URL.rstrip("/") + "-german", "Computer Science taught in German")
+
+
+@pytest.mark.parametrize("text, found", [
+    ("Winter 15. September / Summer 15. March", [(None, 9, 15), (None, 3, 15)]),
+    ("to the 31 th of May", [(None, 5, 31)]),
+    ("01.02. – 31.05.2027", [(None, 2, 1), (2027, 5, 31)]),
+    ("at the end of April 2027", [(2027, 4, 30)]),
+    ("TOEFL 4.5, IELTS 6.50, €1.500", []),
+])
+def test_german_dates(text, found):
+    assert dates_in(text) == found

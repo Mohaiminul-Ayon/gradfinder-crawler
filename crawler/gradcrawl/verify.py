@@ -35,7 +35,7 @@ MONTHS = {m: i for i, m in enumerate(
      "december"], 1)}
 MONTHS.update({k[:3]: v for k, v in list(MONTHS.items())})
 MONTHS["sept"] = 9
-DMY = re.compile(r"\b(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3,9})\.?,?(?:\s+(\d{4}))?\b", re.I)
+DMY = re.compile(r"\b(\d{1,2})(?:\.|\s?(?:st|nd|rd|th))?(?:\s+of)?\s+([a-z]{3,9})\.?,?(?:\s+(\d{4}))?\b", re.I)
 MDY = re.compile(r"\b([a-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?\b", re.I)
 DOTTED = re.compile(r"\b(\d{1,2})\.\s?(\d{2})\.?(?:\s?(\d{4}))?(?!\d)")  # German style 31.05. or 31.05.2027
 END_OF = re.compile(r"\bend of ([a-z]{3,9})(?:\s+(\d{4}))?\b", re.I)
