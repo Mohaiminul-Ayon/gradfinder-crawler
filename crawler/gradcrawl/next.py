@@ -3,8 +3,8 @@
     uv run python -m gradcrawl.next --count 5
     uv run python -m gradcrawl.next --no-extract --together 10 --minutes 280   # crawl only, as many as fit in the time
 
-Picks scholarship sources with no page text yet, then departments with no verified program fact or no documents list that weren't crawled in the last RECRAWL_DAYS, most CS PhD
-graduates first (IPEDS). For each one: discover its pages (time-capped), fetch them, extract its most useful pages
+Picks scholarship sources with no page text yet, then departments with no verified program fact or no documents list that weren't crawled in the last RECRAWL_DAYS: never crawled ones first, then most CS PhD
+graduates (IPEDS). For each one: discover its pages (time-capped), fetch them, extract its most useful pages
 with Gemini (page cap), verify. --together crawls that many universities side by side: each is its own site, still
 asked for one page per 10 seconds. Crawling
 never waits for Gemini: once the day's quota is used up (or with --no-extract) universities are still crawled,
@@ -36,7 +36,7 @@ def pending(conn, count: int, now: datetime | None = None) -> list[str]:
         "select p.id from programs p where (p.crawled_at is null or p.crawled_at < ?) and (not exists"
         " (select 1 from claims c where c.program_id = p.id and c.kind = 'program' and c.status = 'verified' and c.source != 'rules')"
         " or not exists (select 1 from claims c where c.program_id = p.id and c.field = 'documents' and c.kind = 'program' and c.status = 'verified'))"
-        " order by coalesce(p.phd_awards, 0) desc, p.id", (cutoff,))])[:count]
+        " order by p.crawled_at is not null, coalesce(p.phd_awards, 0) desc, p.id", (cutoff,))])[:count]
 
 
 def batches(conn, ids: list[str], size: int) -> list[list[str]]:

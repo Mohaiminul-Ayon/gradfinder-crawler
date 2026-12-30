@@ -16,6 +16,7 @@ import json
 import re
 import sqlite3
 import sys
+from calendar import monthrange
 from datetime import date
 from urllib.parse import urlsplit
 
@@ -36,6 +37,8 @@ MONTHS.update({k[:3]: v for k, v in list(MONTHS.items())})
 MONTHS["sept"] = 9
 DMY = re.compile(r"\b(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3,9})\.?,?(?:\s+(\d{4}))?\b", re.I)
 MDY = re.compile(r"\b([a-z]{3,9})\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(\d{4}))?\b", re.I)
+DOTTED = re.compile(r"\b(\d{1,2})\.\s?(\d{2})\.?(?:\s?(\d{4}))?(?!\d)")  # German style 31.05. or 31.05.2027
+END_OF = re.compile(r"\bend of ([a-z]{3,9})(?:\s+(\d{4}))?\b", re.I)
 ISO = re.compile(r"\b(\d{4})-(\d{2})-(\d{2})\b")
 NUM_DATE = re.compile(r"\b(\d{1,2})/(\d{1,2})/(\d{4})\b")  # US style 12/15/2026
 WORD_NUMS = {"one": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7}
@@ -83,16 +86,39 @@ def dates_in(s: str) -> list[tuple[int | None, int, int]]:
             add(int(g.group(3)) if g.group(3) else None, MONTHS[g.group(1).lower()], int(g.group(2)))
     for g in ISO.finditer(s):
         add(int(g.group(1)), int(g.group(2)), int(g.group(3)))
+    for g in DOTTED.finditer(s):
+        add(int(g.group(3)) if g.group(3) else None, int(g.group(2)), int(g.group(1)))
+    for g in END_OF.finditer(s):
+        if g.group(1).lower() in MONTHS:
+            m, y = MONTHS[g.group(1).lower()], int(g.group(2)) if g.group(2) else None
+            add(y, m, monthrange(y or 2027, m)[1])
     for g in NUM_DATE.finditer(s):
         add(int(g.group(3)), int(g.group(1)), int(g.group(2)))
     return out
 
 
-def intake_year(intake: str, month: int) -> int:
+def intake_on_page(intake: str, page: str, abroad: bool = False) -> bool:
+    """Whether the page names this intake; outside the US, Fall 2027 is also "winter semester 2027/28"."""
+    page = normalize(page)
+    if normalize(intake) in page:
+        return True
+    season, year = intake.split()
+    word = {"Fall": r"(?:winter|ws|wise)", "Spring": r"(?:summer|ss|sose)"}.get(season)
+    return bool(abroad and word and re.search(rf"\b{word}\b[^.;\d]{{0,40}}(?:{year}(?!\d)|{year[2:]} ?/ ?\d\d)", page))
+
+
+def intake_year(intake: str, month: int, first_month: int = 7) -> int:
     """Calendar year of a deadline in `month` for an intake: deadlines run July of the year before to June
     (Fall 2027: Jul 2026 – Jun 2027). Applications for any term close well before it starts."""
     year = int(intake.split()[1])
-    return year - 1 if month >= 7 else year
+    return year - 1 if month >= first_month else year
+
+
+def abroad(c) -> bool:
+    return dict(c).get("country") not in (None, "US")
+
+
+NOT_EU = re.compile(r"\bnon[- ]?(?:eu|german)|third[- ]countr|(?:not|outside)[^.;]{0,40}\b(?:eu|european union)\b|\bvisa\b|uni-?assist", re.I)
 
 
 def check_deadline(c: dict, page: str) -> str | None:
@@ -105,16 +131,17 @@ def check_deadline(c: dict, page: str) -> str | None:
         # it); otherwise it is the program's usual deadline, shown as "usually <month day>" and never as open/closed
         if not c["intake"]:
             return "date has no year and no intake"
-        if normalize(c["intake"]) in normalize(page):
+        if intake_on_page(c["intake"], page, abroad(c)):
             year_ok = True
-            c["value"] = d.replace(year=intake_year(c["intake"], d.month)).isoformat()  # the model's year sum is not trusted
+            # German deadlines for October run up to September of the same year, not only until June
+            c["value"] = d.replace(year=intake_year(c["intake"], d.month, 11 if abroad(c) and c["intake"].startswith("Fall") else 7)).isoformat()  # the model's year sum is not trusted
         else:
             c["detail"]["recurring"] = True
             year_ok = True
     else:
         return "date not in quote"
     if c["intake"] and not c["detail"].get("recurring"):
-        if normalize(c["intake"]) not in normalize(page):
+        if not intake_on_page(c["intake"], page, abroad(c)):
             return f"intake {c['intake']} not stated on page"  # no carrying a prior cycle's date forward
         if d.year < int(c["intake"].split()[1]) - 1:
             return "date belongs to an earlier cycle"
@@ -123,7 +150,8 @@ def check_deadline(c: dict, page: str) -> str | None:
         # the date stands on its quote; a time the quote doesn't print is dropped, not guessed (E1-06.05)
         detail.pop("time")
         detail.pop("timezone", None)
-    if detail.get("applicant") == "international" and "international" not in normalize(c["quote"]):
+    if detail.get("applicant") == "international" and "international" not in normalize(c["quote"]) and not (
+            abroad(c) and NOT_EU.search(c["quote"])):
         return "quote doesn't say international"
     return None if year_ok else "date not in quote"
 
@@ -205,6 +233,23 @@ def check_other(c: dict, page: str) -> str | None:
     return None
 
 
+NO_TUITION = re.compile(r"\b(?:no|not charge(?: any)?|without|free of|not pay(?: any)?) (?:general )?tuition|tuition(?: fees?)?:? (?:none|free)|no fees", re.I)
+
+
+def check_tuition(c: dict) -> str | None:
+    """Tuition outside the US, in the page's own currency: every number in the value is in the quote, with money."""
+    def plain(s):
+        return re.sub(r"(?<=\d)[.,](?=\d{3}(?!\d))", "", s)
+    if c["value"].lower() == "none":
+        return None if NO_TUITION.search(c["quote"]) else "quote doesn't say there is no tuition"
+    numbers = re.findall(r"\d+", re.sub(r"[.,]\d\d(?!\d)", "", plain(c["value"])))
+    if not numbers or not all(re.search(rf"(?<![\d.,]){n}(?!\d)", plain(c["quote"])) for n in numbers):
+        return "amount not in quote"
+    if not re.search(r"€|\beur|£|\bgbp|\bchf|\bsek|\bdkk", c["quote"], re.I) or "tuition" not in normalize(c["quote"]):
+        return "tuition is not an amount of money in the quote"
+    return None
+
+
 OTHER_PROGRAM = "quote is about another program"
 
 
@@ -213,8 +258,14 @@ def verify_claim(c: dict, page: str) -> str | None:
     # an address is distinctive on its own, so "Email: ada@x.edu" is enough of a quote; the email check still applies
     if not quote_on_page(c["quote"] or "", page, min_words=2 if c["field"] == "email" else MIN_WORDS):
         return "quote not on page"
-    if c["kind"] == "program" and quotes_other_program(c["quote"]):
+    if c["kind"] == "program" and quotes_other_program(c["quote"], abroad(c)):
         return OTHER_PROGRAM
+    if abroad(c) and c["field"].endswith("_usd") and not re.search(r"\$|\busd\b", c["quote"], re.I):
+        return "not an amount in US dollars"
+    if c["field"] == "tuition":
+        return check_tuition(c)
+    if c["field"] == "language" and not all(w in normalize(c["quote"]) for w in c["value"].split(" and ")):
+        return "language not in quote"
     if c["field"] == "deadline":
         return check_deadline(c, page)
     if c["kind"] == "program" and c["field"] in ("funding", "stipend_usd", "funding_years", "tuition_waiver",
@@ -235,14 +286,20 @@ def cs_pages(conn):
     science, or that names no field but is in an approved scope or on the department's own site. So another
     department's "all our graduate students are funded" never lands on the CS program."""
     progs = {}
-    for r in conn.execute("select p.id, p.override, p.start_urls, i.start_url as home from programs p"
+    for r in conn.execute("select p.id, p.override, p.start_urls, i.start_url as home, i.country from programs p"
                           " join institutions i on i.id = p.institution_id"):
-        progs[r["id"]] = (bool(r["override"]), department_sites([u for u in json.loads(r["start_urls"]) if u != r["home"]]))
+        starts = json.loads(r["start_urls"])
+        progs[r["id"]] = (bool(r["override"]), department_sites([u for u in starts if u != r["home"]]),
+                          starts, r["country"])
 
     def ok(program_id: str, url: str, title: str | None, kind: str = "program") -> bool:
         if program_id not in progs:
             return False  # e.g. a scholarship-source page describing someone's degree
-        override, sites = progs[program_id]
+        override, sites, approved, country = progs[program_id]
+        if kind == "professor" and country != "US":
+            return False  # a German program page names its coordinators, not the department's professors
+        if country != "US":  # opened and checked by hand, so their own word for it, "Informatics", is no problem
+            return any(url == a or url.startswith(a.rstrip("/") + "/") for a in approved)
         subject = page_subject(url, title)
         if kind == "professor" and in_cs_department(url, title):
             return True
@@ -250,6 +307,7 @@ def cs_pages(conn):
     return ok
 
 
+COUNTRY = "(select i.country from programs g join institutions i on i.id = g.institution_id where g.id = c.program_id)"
 NOT_CS = "page is not about computer science"
 UNIVERSITY_WIDE = ("documents", "portal")  # the same for every graduate program, so the graduate school's page proves them
 
@@ -268,8 +326,8 @@ def reject_other_departments(conn, on_cs_page, t: str) -> int:
         " where c.status = 'verified' and c.kind in ('program', 'professor') and c.reviewer is null").fetchall()
         if not on_topic(on_cs_page, r, r["title"])]
     bad += [(OTHER_PROGRAM, t, r["id"]) for r in conn.execute(
-        "select id, quote from claims where status = 'verified' and kind = 'program' and reviewer is null").fetchall()
-        if quotes_other_program(r["quote"] or "")]
+        f"select c.id, c.quote, {COUNTRY} as country from claims c where c.status = 'verified' and c.kind = 'program'"
+        " and c.reviewer is null").fetchall() if quotes_other_program(r["quote"] or "", abroad(r))]
     conn.executemany("update claims set status = 'rejected', reason = ?, verified_at = ? where id = ?", bad)
     return len(bad)
 
@@ -287,7 +345,7 @@ def run(conn: sqlite3.Connection) -> dict:
                      " and kind = 'program' and field in ('tuition_usd', 'documents', 'portal') and exists"
                      " (select 1 from pages p where p.url = claims.url and p.program_id = claims.program_id)")
         rows = conn.execute(
-            "select c.*, p.text as page, p.title as page_title from claims c"
+            f"select c.*, {COUNTRY} as country, p.text as page, p.title as page_title from claims c"
             " join pages p on p.url = c.url and p.program_id = c.program_id"
             " where c.status = 'pending'").fetchall()
         on_cs_page = cs_pages(conn)

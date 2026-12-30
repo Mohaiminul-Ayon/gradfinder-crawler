@@ -111,6 +111,8 @@ class DiscoverSpider(ManifestMixin, SitemapSpider):
         tags = classify(url, f"{title} {anchor}")
         if purpose == "scholarship" and "funding" not in tags:
             tags = sorted([*tags, "funding"])  # every page of an approved award is about that award
+        if not tags and purpose == "program" and response.meta.get("via") == "seed":
+            tags = ["grad"]  # opened and approved by hand, whatever its address says (www.uni-x.de/en/619499.html)
         if {"phd", "admissions"} & set(tags) and "funding" not in tags:
             if FUNDING_BODY.search(response.xpath("string(//body)").get(default="")):
                 tags = sorted([*tags, "funding"])

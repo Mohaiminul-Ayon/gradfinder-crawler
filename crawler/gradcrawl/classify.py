@@ -32,7 +32,7 @@ SKIP = re.compile(
 
 
 # Listing filters, sorting, paging and search results: the same page again with a different query string.
-FACET_QUERY = re.compile(r"(?:^|&)(?:field_[^=&]*|f\[[^=&]*|page|sort\w*|order\w*|filter\w*|keys|search|q|s|query|tag|category)=", re.I)
+FACET_QUERY = re.compile(r"(?:^|&)(?:field_[^=&]*|f\[[^=&]*|page|sort\w*|order\w*|filter\w*|keys|search|q|s|query|tag|category|overlay|set_language)=", re.I)
 
 
 GRADUATE = re.compile(r"(?<!under)graduate|prospective|degrees?|programs?", re.I)
@@ -125,8 +125,10 @@ def degree_field(text: str) -> str | None:
 OTHER_DEGREE = re.compile(rf"(?:{OTHER_FIELD.pattern})\w*,? \(?{DEGREE_WORDS}(?![a-z])|{DEGREE_WORDS} (?:degrees? |programs? )?in (?:{OTHER_FIELD.pattern})", re.I)
 
 
-def quotes_other_program(quote: str) -> bool:
+def quotes_other_program(quote: str, abroad: bool = False) -> bool:
     """The page covers several programs and this sentence is about another one ("Data Science MS - Fall 2027 ...")."""
+    if abroad:
+        quote = re.sub(r"\binformati(?:cs|k)\b", "Computer Science", quote, flags=re.I)  # its name in Germany
     return bool(OTHER_DEGREE.search(quote)) and not CS_NAME.search(quote)
 
 

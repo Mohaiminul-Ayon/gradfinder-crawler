@@ -38,7 +38,7 @@ def test_pending_is_universities_without_facts_every_two_weeks(tmp_path):
     with conn:
         conn.execute("update programs set crawled_at = '2027-01-10T00:00:00+00:00' where id = 'u2-cs'")
     day = lambda d: datetime(2027, 1, d, tzinfo=timezone.utc)
-    assert nxt.pending(conn, 10, day(20)) == ["u1-cs", "u3-cs"] and nxt.pending(conn, 1, day(25)) == ["u2-cs"]
+    assert nxt.pending(conn, 10, day(20)) == ["u1-cs", "u3-cs"] and nxt.pending(conn, 10, day(25)) == ["u1-cs", "u3-cs", "u2-cs"]  # never crawled first
 
 
 def test_a_university_without_a_documents_list_is_crawled_again(tmp_path):
