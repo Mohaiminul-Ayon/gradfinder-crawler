@@ -162,6 +162,13 @@ jobs:
       - name: Publish snapshot
         run: uv run --frozen python -m gradcrawl.publish --db "$DB" --out ../app/site/data/snapshot.json
 
+      - name: Get the newest site code
+        continue-on-error: true # the code from the start of the run still works
+        working-directory: app
+        run: | # a crawl takes hours; the site may have changed since. The new snapshot is not in git, so it stays
+          git fetch -q --depth 1 origin rewrite/v1
+          git reset -q --hard FETCH_HEAD
+
       - name: Save state and site to the private data repository
         if: always() && hashFiles('crawler/data/manifest.db') != ''
         env:

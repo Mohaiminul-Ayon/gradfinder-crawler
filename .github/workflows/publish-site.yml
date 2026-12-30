@@ -1,0 +1,47 @@
+name: Publish site
+
+# Puts the current site code (rewrite/v1) online with the newest saved data, in about two minutes. No crawling, and no
+# data is changed. It has no shared concurrency group with the pipeline, so it doesn't wait hours for a running crawl.
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+concurrency:
+  group: publish-site
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Get the saved data
+        uses: actions/checkout@v5
+        with:
+          repository: ${{ vars.DATA_REPO }}
+          ref: pipeline-data
+          token: ${{ secrets.DATA_REPO_TOKEN }}
+          path: data-repo
+
+      - name: Get the site code
+        uses: actions/checkout@v5
+        with:
+          repository: ${{ vars.DATA_REPO }}
+          ref: rewrite/v1
+          token: ${{ secrets.DATA_REPO_TOKEN }}
+          path: app
+          sparse-checkout: site
+
+      - name: Put the site online (Vercel)
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: |
+          test -s data-repo/site/data/snapshot.json # never put a site without data online
+          # a plain folder outside git, as in the pipeline
+          cp -r app/site "$RUNNER_TEMP/gradfinder"
+          mkdir -p "$RUNNER_TEMP/gradfinder/data"
+          cp data-repo/site/data/snapshot.json "$RUNNER_TEMP/gradfinder/data/"
+          cd "$RUNNER_TEMP/gradfinder"
+          npx --yes vercel@69.1.0 deploy --prod --yes --token="$VERCEL_TOKEN"
