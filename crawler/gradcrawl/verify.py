@@ -20,7 +20,7 @@ from datetime import date
 from urllib.parse import urlsplit
 
 from gradcrawl.admissions import NAMES_DOCUMENT, is_portal
-from gradcrawl.classify import in_cs_department, is_university_wide, page_subject
+from gradcrawl.classify import in_cs_department, quotes_other_program, is_university_wide, page_subject
 from gradcrawl.manifest import DEFAULT_DB, connect
 from gradcrawl.scope import department_sites, domain_of, on_site
 from gradcrawl.spiders.base import now
@@ -205,11 +205,16 @@ def check_other(c: dict, page: str) -> str | None:
     return None
 
 
+OTHER_PROGRAM = "quote is about another program"
+
+
 def verify_claim(c: dict, page: str) -> str | None:
     """None if verified, else the reason it is rejected."""
     # an address is distinctive on its own, so "Email: ada@x.edu" is enough of a quote; the email check still applies
     if not quote_on_page(c["quote"] or "", page, min_words=2 if c["field"] == "email" else MIN_WORDS):
         return "quote not on page"
+    if c["kind"] == "program" and quotes_other_program(c["quote"]):
+        return OTHER_PROGRAM
     if c["field"] == "deadline":
         return check_deadline(c, page)
     if c["kind"] == "program" and c["field"] in ("funding", "stipend_usd", "funding_years", "tuition_waiver",
@@ -262,6 +267,9 @@ def reject_other_departments(conn, on_cs_page, t: str) -> int:
         "select c.id, c.program_id, c.url, c.kind, c.field, p.title from claims c left join pages p on p.url = c.url and p.program_id = c.program_id"
         " where c.status = 'verified' and c.kind in ('program', 'professor') and c.reviewer is null").fetchall()
         if not on_topic(on_cs_page, r, r["title"])]
+    bad += [(OTHER_PROGRAM, t, r["id"]) for r in conn.execute(
+        "select id, quote from claims where status = 'verified' and kind = 'program' and reviewer is null").fetchall()
+        if quotes_other_program(r["quote"] or "")]
     conn.executemany("update claims set status = 'rejected', reason = ?, verified_at = ? where id = ?", bad)
     return len(bad)
 

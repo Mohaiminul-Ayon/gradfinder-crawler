@@ -78,7 +78,8 @@ Each claim: kind, subject, field, value, intake, quote.
   printed, e.g. "€992 a month"), citizenship (any | us_only | listed: Country, Country),
   degree (phd | ms | both), deadline (YYYY-MM-DD with intake if given), documents (comma-separated
   application materials, in the page's own words), letters (number of recommendation letters).
-Leave a fact out if the page doesn't state it. intake is "" when not applicable.
+Program facts are for the Computer Science degree only: when the page covers several programs, leave out what it says
+about the others (Data Science, Cybersecurity, ...). Leave a fact out if the page doesn't state it. intake is "" when not applicable.
 
 University: {institution}. Department: {department}. Page: {url}
 

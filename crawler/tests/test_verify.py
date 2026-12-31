@@ -214,6 +214,15 @@ def test_program_facts_only_from_cs_pages(tmp_path):
     ("https://www.cs.cmu.edu/education/graduate-admissions", "Griffin School Graduate Admissions", "cs"),
     ("https://engineering.lehigh.edu/cse/academics/graduate/admissions", "Graduate Admissions Process | Rossin College", "cs"),
     ("https://gradschool.x.edu/apply/", "Apply", None),
+    ("https://www.augusta.edu/programs/kinesiology-ms.php", "MS in Kinesiology | Degree Program", "other"),
+    ("https://www.kutztown.edu/departments/social-work/master-of-social-work", "Master of Social Work (MSW Degree) - Kutztown University", "other"),
+    ("https://mscs.uic.edu/graduate/international-applicants/", "International Applicants | Dept of Math, Stat, & Comp Sci | UIC", "other"),
+    ("https://cec.fiu.edu/online-ms-in-construction-management/", "Online MS in Construction Management | FIU College of Engineering & Computing", "other"),
+    ("https://computing.engineering.uconn.edu/master-of-science-ms/", "Master of Science (M.S.) | School of Computing | UConn", "cs"),
+    ("https://website.cs.vt.edu/academic/graduate/doctorate.html", "Doctorate (Ph.D.) | Computer Science | Virginia Tech", "cs"),
+    ("https://computing.engineering.uconn.edu/person/jeffrey-chuang-ph-d/", "Jeffrey Chuang, Ph.D. | School of Computing | UConn", "cs"),
+    ("https://catalog.uwm.edu/engineering-phd/", "Engineering, PhD: Computer Science | UW-Milwaukee Academic Catalog", "cs"),
+    ("https://www.cs.jhu.edu/masters-artificial-intelligence/", "Master of Science in Engineering, Artificial Intelligence - Department of Computer Science", "cs"),
 ])
 def test_page_subject(url, title, subject):
     assert page_subject(url, title) == subject
@@ -268,3 +277,23 @@ def test_reviewer_sign_off(tmp_path):
 ])
 def test_tuition_is_money_not_credits(value, quote, ok):
     assert (check("tuition_usd", value, quote, page=quote) is None) == ok
+
+
+# One page for several programs: a sentence that names another one's degree isn't about ours
+@pytest.mark.parametrize("quote, other", [
+    ("Data Science MS - Fall Admit Only Fall 2027 January 15, 2027", True),
+    ("GRE scores are not required for the data science MS.", True),
+    ("Computer Science MS - Fall Admit Fall 2027 January 15, 2027", False),
+    ("Required for the MS in Computer Science and the MS in Data Science.", False),
+    ("Applicants need a bachelor's degree in mathematics or a related field.", False),
+])
+def test_quote_about_another_program(tmp_path, quote, other):
+    conn = make_db(tmp_path)
+    page = "Admissions. " + quote
+    with conn:
+        conn.execute("insert into pages (program_id, url, tags, title, first_seen, last_seen, content_hash, text)"
+                     " values ('x-cs', 'https://www.cs.x.edu/a/', 'phd', 'Computer Science', 'now', 'now', 'h1', ?)", (page,))
+    store_claims(conn, "https://www.cs.x.edu/a/", "h1", "x-cs", [raw("gre", "not required", quote)], "gemini")
+    run(conn)
+    r = conn.execute("select reason from claims").fetchone()
+    assert (r["reason"] == "quote is about another program") == other

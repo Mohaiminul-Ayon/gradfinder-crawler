@@ -91,18 +91,45 @@ def is_nav(url: str, text: str = "") -> bool:
 # What one page is about, for deciding whose facts it states. Broad CS words above find pages; these judge them:
 # "Health Informatics MS" and "PhD in Civil Engineering | College of Engineering and Computing" aren't CS pages.
 CS_NAME = re.compile(r"computer\s*(?:[\w&,]+\s+){0,3}sciences?|computing (?:and|&) information sciences?"
-                     r"|\b(?:cs|csc|mscs|mcs|eecs|cise|scs|csee)\b", re.I)
+                     r"|\b(?:cs|csc|mscs|mcs|eecs|cise|scs|csee)\b|\bc\.s\.", re.I)
 CS_WEAK = re.compile(r"computing|artificial intelligence|\bai\b", re.I)  # counts unless another field is named beside it
 OTHER_FIELD = re.compile(
     r"informatics|\bbio|genom|health|nursing|medic|cyber\s?security|\bgam(?:e|ing)|robotics|human[- ]computer|curriculum"
     r"|\binformation (?:systems|technology|science|security|assurance|management)|\bdata (?:science|analytics|engineering)"
     r"|analytics|computational|mathematic|statistic|physics|chemi|electrical|\bcivil\b|materials|business|\bmba\b|\blaw\b"
     r"|(?:computer|software|mechanical|environmental|nuclear|systems) engineering|engineering systems|psycholog"
-    r"|(?:quantum|human[- ]centered|visual|image) computing|computing (?:systems|education)|school of education"
-    r"|(?:health\w*|systems) management|\bms(?:ce|ee|es|me|se|is|it|ds|n)\b|\becen?\b|\bmhci\b", re.I)
+    r"|(?:quantum|human[- ]centered|visual|image|spatial|scientific|research) computing|computing (?:systems|education)|school of education"
+    r"|\bmanagement\b|\bmath\b|forensic|cyber\s?(?:defense|infrastructure)|mechatronic|aerospace|industrial|construction|kinesiolog|\bcomm\b|communication|social work|\bmsw\b|\bisat\b|\bmds\b|\bms(?:ce|ee|es|me|se|is|it|ds|n)\b|\becen?\b|\bmhci\b", re.I)
 NOT_GRAD_DEGREE = re.compile(r"\bcertificates?\b|\bminors?\b|\bundergrad|\bbachelor|\bb\.?s\.? in\b", re.I)
 ORG = re.compile(r"\b(?:school|college|department|faculty|institute|division|center)\b", re.I)
 DEGREE = re.compile(r"\bph\.?\s?d|doctor|master|\bm\.?s\.?\b|\bmcs\b|degree|program", re.I)
+# "MS in Kinesiology", "Master of Social Work", "Nutrition and Dietetics, MS": the degree's field, whatever it is.
+DEGREE_WORDS = r"(?:ph\.?\s?d\.?|doctorate|m\.?\s?s\.?c?\.?|m\.?a\.?|m\.?eng\.?|(?:master|doctor)(?:['’]?s)?(?: of (?:science|arts|philosophy|engineering))?)"
+DEGREE_IN = re.compile(rf"\b{DEGREE_WORDS}(?: degrees?| programs?)? in (?P<field>[^|(.;:]+)", re.I)
+DEGREE_OF = re.compile(r"\bmaster of (?!science|arts|engineering|comput|comp\b|philosophy|professional)(?P<field>[^|(.;:]+)", re.I)
+FIELD_DEGREE = re.compile(r"^(?P<field>[^|(.;:]+?),? \(?(?:M\.?S\.?|M\.?A\.?)\)?$")  # not PhD: that is mostly a person's name
+NO_FIELD = re.compile(r"^(?:the|our|your|an?|one|two|four|five|\d|spring|fall|summer|winter|online|graduate|admission|how|apply|school|college|department|master|doctor\w*|ph\.?d)\b", re.I)
+
+
+def degree_field(text: str) -> str | None:
+    """'cs' or 'other' when the text names a degree's field ("MS in Kinesiology"), else None."""
+    for rx in (DEGREE_IN, DEGREE_OF, FIELD_DEGREE):
+        m = rx.search(text)
+        if m and not NO_FIELD.search(m["field"]):
+            field, first = m["field"], re.split(r",|&|\band\b", m["field"])[0]
+            weak = CS_WEAK.search(first) and not OTHER_FIELD.search(first) or CS_WEAK.search(field) and not OTHER_FIELD.search(field)
+            return "cs" if CS_NAME.search(field) or weak else "other"
+    return None
+
+
+OTHER_DEGREE = re.compile(rf"(?:{OTHER_FIELD.pattern})\w*,? \(?{DEGREE_WORDS}(?![a-z])|{DEGREE_WORDS} (?:degrees? |programs? )?in (?:{OTHER_FIELD.pattern})", re.I)
+
+
+def quotes_other_program(quote: str) -> bool:
+    """The page covers several programs and this sentence is about another one ("Data Science MS - Fall 2027 ...")."""
+    return bool(OTHER_DEGREE.search(quote)) and not CS_NAME.search(quote)
+
+
 TITLE_PARTS = re.compile(r"\s*[|»·•<]\s*|\s+[-–—:]+\s+|:\s+")
 
 
@@ -116,6 +143,8 @@ def page_subject(url: str, title: str | None) -> str | None:
             continue  # a whole menu in the title
         if NOT_GRAD_DEGREE.search(part):
             return "other"
+        if not site_is_cs and degree_field(part) == "other" and not CS_NAME.search(part):
+            return "other"
         org, other = ORG.search(part), OTHER_FIELD.search(part)
         if CS_NAME.search(part) or CS_WEAK.search(part) and (org or not other):
             if DEGREE.search(part) and not org:
@@ -125,6 +154,8 @@ def page_subject(url: str, title: str | None) -> str | None:
             return "other"
     u = urlsplit(url)
     folders = [re.sub(r"[-_+]+", " ", re.sub(r"\.\w+$", "", s)) for s in unquote(u.path).split("/") if s]
+    if any(re.search(r"\bcertificates\b", f, re.I) for f in folders):
+        return "other"
     for part in [*reversed(folders), *([] if site_is_cs else [u.hostname or ""])]:  # most specific first
         if NOT_GRAD_DEGREE.search(part):
             return "other"
