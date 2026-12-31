@@ -20,7 +20,7 @@ from calendar import monthrange
 from datetime import date
 from urllib.parse import urlsplit
 
-from gradcrawl.admissions import NAMES_DOCUMENT, is_portal
+from gradcrawl.admissions import NAMES_DOCUMENT, addresses, is_portal
 from gradcrawl.classify import in_cs_department, quotes_other_program, is_university_wide, page_subject
 from gradcrawl.manifest import DEFAULT_DB, connect
 from gradcrawl.scope import department_sites, domain_of, on_site
@@ -205,7 +205,7 @@ def check_other(c: dict, page: str) -> str | None:
             return "email not on page"
         if c["field"] == "areas" and not any(normalize(a) in q for a in c["value"].split(",") if a.strip()):
             return "areas not in quote"
-    if c["kind"] == "program" and c["field"] == "email" and c["value"] not in q:
+    if c["kind"] == "program" and c["field"] == "email" and c["value"] not in q and c["value"] not in {a for _, _, a in addresses(c["quote"])}:
         return "email not in quote"  # the quote is what says this address is for applicants
     if c["kind"] == "scholarship":
         if c["field"] == "citizenship" and c["value"] == "us_only" and not DOMESTIC_ONLY.search(q):
