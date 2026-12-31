@@ -27,6 +27,7 @@ BASE = "https://raw.githubusercontent.com/emeryberger/CSrankings/gh-pages/"
 FILES = ("csrankings.csv", "institutions.csv", "generated-author-info.csv")
 RECENT_YEARS = 5
 REFRESH_DAYS = 7
+COUNTRIES = {"us": "US", "de": "Germany"}  # CSRankings' country code → ours
 
 # CSRankings venue → research area (the areas csrankings.org shows)
 AREAS = {
@@ -51,6 +52,8 @@ CAMPUS = {
     "Indiana University": "Indiana University-Bloomington",
     "Rutgers University": "Rutgers University-New Brunswick",
     "University of Minnesota": "University of Minnesota-Twin Cities",
+    "Jacobs University Bremen": "Constructor University",  # its new name
+    "University of Magdeburg": "Otto von Guericke University Magdeburg",
     "TTI Chicago": None,  # its own institute, on a uchicago.edu address
 }
 AREA_OF = {v: a for a, venues in AREAS.items() for v in venues}
@@ -77,9 +80,14 @@ def norm_inst(name: str) -> str:
     return " ".join(re.sub(r"[^a-z0-9]+", " ", name.replace("univ.", "university")).split())
 
 
+def institutions(files: dict) -> dict:
+    """CSRankings affiliation → its row, for the countries we cover."""
+    return {r["institution"].strip(): r for r in rows(files["institutions.csv"]) if r.get("countryabbrv", "").lower() in COUNTRIES}
+
+
 def faculty(files: dict, since: int) -> list[dict]:
-    """US faculty with papers in CSRankings venues since `since`, with their areas (most papers first)."""
-    us = {r["institution"].strip(): r for r in rows(files["institutions.csv"]) if r.get("countryabbrv", "").lower() == "us"}
+    """Faculty in our countries with papers in CSRankings venues since `since`, with their areas (most papers first)."""
+    ours = institutions(files)
     counts = defaultdict(Counter)
     for r in rows(files["generated-author-info.csv"]):
         area = AREA_OF.get(r.get("area", ""))
@@ -92,8 +100,8 @@ def faculty(files: dict, since: int) -> list[dict]:
     best = {}
     for r in rows(files["csrankings.csv"]):
         name, aff = r["name"].strip(), r["affiliation"].strip()
-        if aff not in us or not counts[name]:
-            continue  # outside the US, or an alias / no recent papers in these venues
+        if aff not in ours or not counts[name]:
+            continue  # another country, or an alias / no recent papers in these venues
         sid = (r.get("scholarid") or "").strip()
         person = {"name": clean_name(name), "affiliation": aff, "homepage": homepage(r.get("homepage")),
                   "scholar_id": sid if sid and sid != "NOSCHOLARPAGE" else None,
@@ -127,14 +135,18 @@ def match_institutions(conn, institutions: dict) -> dict:
             out[aff] = by_name.get(norm_inst(CAMPUS[aff] or ""))
             continue
         host = urlsplit((r.get("homepage") or "").strip()).hostname or ""
-        program = by_domain.get(domain_of(host)) if host.endswith(".edu") else None
+        program = by_domain.get(domain_of(host)) if host.endswith((".edu", ".de")) else None
         out[aff] = program or by_name.get(norm_inst(aff))
     return {a: p for a, p in out.items() if p}
 
 
 def fresh(conn, today: datetime) -> bool:
     last = conn.execute("select max(fetched_at) from csrankings_faculty").fetchone()[0]
-    return bool(last) and last > (today - timedelta(days=REFRESH_DAYS)).isoformat(timespec="seconds")
+    have = {r[0] for r in conn.execute("select distinct i.country from csrankings_faculty f join programs p on p.id = f.program_id"
+                                       " join institutions i on i.id = p.institution_id")}
+    want = {r[0] for r in conn.execute("select distinct i.country from programs p join institutions i on i.id = p.institution_id")}
+    return bool(last) and last > (today - timedelta(days=REFRESH_DAYS)).isoformat(timespec="seconds") \
+        and not (want & set(COUNTRIES.values())) - have  # a new country doesn't wait for next week
 
 
 def download(name: str, urlopen=urllib.request.urlopen) -> str:
@@ -145,8 +157,7 @@ def download(name: str, urlopen=urllib.request.urlopen) -> str:
 
 def run(conn, files: dict, today: datetime) -> dict:
     people = faculty(files, today.year - RECENT_YEARS)
-    us = {r["institution"].strip(): r for r in rows(files["institutions.csv"]) if r.get("countryabbrv", "").lower() == "us"}
-    programs = match_institutions(conn, us)
+    programs = match_institutions(conn, institutions(files))
     stamp = today.isoformat(timespec="seconds")
     kept = [(programs[p["affiliation"]], p["name"], p["homepage"], p["scholar_id"], json.dumps(p["areas"]), stamp)
             for p in people if p["affiliation"] in programs]
@@ -154,7 +165,7 @@ def run(conn, files: dict, today: datetime) -> dict:
         conn.execute("delete from csrankings_faculty")
         conn.executemany("insert or ignore into csrankings_faculty (program_id, name, homepage, scholar_id, areas, fetched_at)"
                          " values (?, ?, ?, ?, ?, ?)", kept)
-    return {"us_faculty": len(people), "matched_universities": len(set(programs.values())), "professors": len(kept)}
+    return {"faculty": len(people), "matched_universities": len(set(programs.values())), "professors": len(kept)}
 
 
 def main(argv=None) -> int:

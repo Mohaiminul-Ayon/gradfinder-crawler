@@ -173,6 +173,7 @@ def connect(db: str | Path) -> sqlite3.Connection:
     conn.execute("pragma foreign_keys = on")
     conn.executescript(SCHEMA)
     _add_columns(conn, "pages", PAGE_FETCH_COLUMNS)
+    _add_columns(conn, "institutions", {"type": "text"})  # public | private, where a country's list says it
     _add_columns(conn, "claims", {"detail": "text", "reviewer": "text", "reviewed_at": "text"})
     _add_columns(conn, "scholarship_sources", {"country": "text", "crawled_at": "text"})
     _add_columns(conn, "programs", {"degrees": "text", "phd_awards": "integer", "crawled_at": "text"})  # degrees: JSON list; awards: IPEDS
@@ -368,7 +369,7 @@ def apply_country(conn: sqlite3.Connection, data: dict) -> Seeds:
     country, code, t = data["country"], data["code"], datetime.now(timezone.utc).isoformat(timespec="seconds")
     names = {"phd": "PhD", "ms": "MS"}
     seeds = Seeds([{
-        "id": f"{code}-{u['id']}-cs", "institution_id": f"{code}:{u['id']}", "institution": u["name"], "city": u["city"],
+        "id": f"{code}-{u['id']}-cs", "institution_id": f"{code}:{u['id']}", "institution": u["name"], "city": u["city"], "type": u.get("type"),
         "home": public_url(u["url"]), "department": "Computer Science", "country": country, "degrees": u["degrees"],
         "program": "Computer Science (" + ", ".join(names[d] for d in ("phd", "ms") if d in u["degrees"]) + ")",
         "start_urls": list(u["pages"]), "scope": [{"prefix": p, "purpose": "program"} for p in u["pages"]],
@@ -376,10 +377,11 @@ def apply_country(conn: sqlite3.Connection, data: dict) -> Seeds:
     with conn:
         for d in seeds.depts:
             conn.execute(
-                "insert into institutions (id, name, country, start_url, source, grad_relevance, city, updated_at)"
-                " values (?, ?, ?, ?, ?, 'yes', ?, ?) on conflict (id) do update set name = excluded.name,"
-                " start_url = excluded.start_url, source = excluded.source, city = excluded.city, updated_at = excluded.updated_at",
-                (d["institution_id"], d["institution"], country, d["home"], d["source"], d["city"], t))
+                "insert into institutions (id, name, country, start_url, source, grad_relevance, city, type, updated_at)"
+                " values (?, ?, ?, ?, ?, 'yes', ?, ?, ?) on conflict (id) do update set name = excluded.name,"
+                " start_url = excluded.start_url, source = excluded.source, city = excluded.city, type = excluded.type,"
+                " updated_at = excluded.updated_at",
+                (d["institution_id"], d["institution"], country, d["home"], d["source"], d["city"], d["type"], t))
             conn.execute(
                 "insert into programs (id, institution_id, department, program, start_urls, scope, override, source, degrees)"
                 " values (?, ?, ?, ?, ?, ?, 1, ?, ?) on conflict (id) do update set program = excluded.program,"

@@ -11,9 +11,9 @@ PURPOSES = ("program", "department", "institution", "scholarship")
 
 
 def domain_of(host: str) -> str:
-    """The university's own domain: a US .edu name is its last two labels (web.mit.edu -> mit.edu)."""
+    """The university's own domain: a .edu or .de name is its last two labels (web.mit.edu -> mit.edu)."""
     # shortcut: other hosts just drop a leading "www."; use a public-suffix list for countries with deeper names.
-    if host.endswith(".edu"):
+    if host.endswith((".edu", ".de")):
         return ".".join(host.split(".")[-2:])
     return host[4:] if host.startswith("www.") else host
 

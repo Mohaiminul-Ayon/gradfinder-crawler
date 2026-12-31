@@ -20,8 +20,8 @@ PAGE = ("Fall 2027 applications are due December 15, 2026. International applica
 def db(tmp_path, page=PAGE, last_success="2027-01-20T06:00:00+00:00", fail=0):
     conn = connect(tmp_path / "m.db")
     with conn:
-        conn.execute("insert into institutions values ('ipeds:1', 'X University', 'US', 'https://www.x.edu/', 't', 'yes', 'Austin', 'TX', 'now')")
-        conn.execute("insert into institutions values ('ipeds:2', 'Y University', 'US', 'https://www.y.edu/', 't', 'yes', 'Boise', 'ID', 'now')")
+        conn.execute("insert into institutions (id, name, country, start_url, source, grad_relevance, city, state, updated_at) values ('ipeds:1', 'X University', 'US', 'https://www.x.edu/', 't', 'yes', 'Austin', 'TX', 'now')")
+        conn.execute("insert into institutions (id, name, country, start_url, source, grad_relevance, city, state, updated_at) values ('ipeds:2', 'Y University', 'US', 'https://www.y.edu/', 't', 'yes', 'Boise', 'ID', 'now')")
         for pid, iid in (("x-cs", "ipeds:1"), ("y-cs", "ipeds:2")):
             conn.execute("insert into programs (id, institution_id, department, program, start_urls, scope, override, source, degrees)"
                          " values (?, ?, 'Computer Science', 'CS', '[]', '[]', 0, 't', '[\"phd\"]')", (pid, iid))

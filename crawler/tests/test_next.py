@@ -16,7 +16,7 @@ def make_db(tmp_path):
     conn = connect(db)
     with conn:
         for n, awards in ((1, 10), (2, 90), (3, None), (4, 50)):
-            conn.execute("insert into institutions values (?, ?, 'US', ?, 't', 'yes', null, null, 'now')",
+            conn.execute("insert into institutions (id, name, country, start_url, source, grad_relevance, city, state, updated_at) values (?, ?, 'US', ?, 't', 'yes', null, null, 'now')",
                          (f"ipeds:{n}", f"U{n}", f"https://www.u{n}.edu/"))
             conn.execute("insert into programs (id, institution_id, department, program, start_urls, scope, override,"
                          " source, degrees, phd_awards) values (?, ?, 'Computer Science', 'CS', ?, ?, 0, 't', '[\"phd\"]', ?)",

@@ -106,6 +106,7 @@ def test_country_files_apply(tmp_path, path):
     conn = connect(tmp_path / "m.db")
     apply_country(conn, data)
     assert len(load_seeds(tmp_path / "m.db").depts) == len({u["id"] for u in data["universities"]}) == len(data["universities"])
+    assert {u["type"] for u in data["universities"]} == {"public", "private"}
 
 
 def test_only_approved_pages_and_those_below_them_prove_facts(tmp_path):

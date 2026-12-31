@@ -22,6 +22,7 @@ from gradcrawl.manifest import DEFAULT_DB, connect
 
 API = "https://api.openalex.org"
 PAPERS = 3
+COUNTRY_CODES = {"Germany": "DE"}  # US institutions are stored as "US"
 REFRESH_DAYS = 30
 SUFFIXES = {"jr", "sr", "ii", "iii", "iv"}
 
@@ -57,10 +58,11 @@ class OpenAlex:
         with self.urlopen(req, timeout=30) as r:
             return json.loads(r.read())
 
-    def institution(self, name: str) -> str | None:
+    def institution(self, name: str, country: str = "US") -> str | None:
         res = self.get("institutions", search=institution_query(name), **{"per-page": 3}, select="id,country_code")
-        us = [r for r in res.get("results", []) if r.get("country_code") == "US"]
-        return us[0]["id"].rsplit("/", 1)[-1] if us else None
+        code = COUNTRY_CODES.get(country, country)
+        found = [r for r in res.get("results", []) if r.get("country_code") == code]
+        return found[0]["id"].rsplit("/", 1)[-1] if found else None
 
     def author(self, name: str, inst: str) -> str | None:
         res = self.get("authors", search=name, filter=f"last_known_institutions.id:{inst}", **{"per-page": 5},
@@ -80,7 +82,7 @@ def due(conn, limit: int, today: datetime) -> list:
     return conn.execute(
         "with people as (select program_id, subject as name from claims where kind = 'professor' and status = 'verified'"
         "  union select program_id, name from csrankings_faculty)"
-        " select f.program_id, f.name, i.name as institution from people f"
+        " select f.program_id, f.name, i.name as institution, i.country from people f"
         " join programs p on p.id = f.program_id join institutions i on i.id = p.institution_id"
         " left join professor_papers pp on pp.program_id = f.program_id and pp.name = f.name"
         " where pp.fetched_at is null or pp.fetched_at < ?"
@@ -94,7 +96,7 @@ def run(conn, api: OpenAlex, limit: int, today: datetime | None = None) -> dict:
     for r in due(conn, limit, today):
         try:
             if r["institution"] not in institutions:
-                institutions[r["institution"]] = api.institution(r["institution"])
+                institutions[r["institution"]] = api.institution(r["institution"], r["country"])
             inst = institutions[r["institution"]]
             author = api.author(r["name"], inst) if inst else None
             papers = api.works(author) if author else []
