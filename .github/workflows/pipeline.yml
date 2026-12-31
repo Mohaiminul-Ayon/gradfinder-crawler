@@ -16,9 +16,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: daily (refresh + Gemini) or crawl (universities without admissions facts, no Gemini)
+        description: daily (refresh + Gemini), crawl (universities without admissions facts, no Gemini) or site (only put new site code online, a few minutes)
         type: choice
-        options: [daily, crawl]
+        options: [daily, crawl, site]
         default: daily
       discover:
         description: Rediscover pages before refreshing
@@ -52,7 +52,7 @@ jobs:
       DATA_REPO: ${{ vars.DATA_REPO }}
       DATA_RELEASE: crawler-data
       DB: data/manifest.db
-      MODE: ${{ (github.event.schedule == '15 6,12,18 * * *' || inputs.mode == 'crawl') && 'crawl' || 'daily' }}
+      MODE: ${{ github.event.schedule == '15 6,12,18 * * *' && 'crawl' || inputs.mode || 'daily' }}
     defaults:
       run:
         working-directory: crawler
