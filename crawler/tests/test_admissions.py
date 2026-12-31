@@ -4,7 +4,7 @@ import json
 
 import pytest
 
-from gradcrawl.admissions import degrees_of, documents_in, is_portal, portal_links, run
+from gradcrawl.admissions import degrees_of, documents_in, email_in, is_portal, portal_links, run
 from gradcrawl.classify import classify, is_university_wide
 from gradcrawl.extract import page_score, queue
 from gradcrawl.manifest import connect
@@ -209,3 +209,29 @@ def test_a_link_for_another_field_on_the_graduate_schools_page_is_not_ours(tmp_p
     url = "https://grad.x.edu/admissions/apply"
     assert "portal" in offers(make_db(tmp_path / "a", [(url, "How to Apply | Graduate School", html.format("All applicants:"))]))["ms"]
     assert "portal" not in offers(make_db(tmp_path / "b", [(url, "How to Apply | Graduate School", html.format("Nursing applicants:"))]))["ms"]
+
+
+@pytest.mark.parametrize("text, address", [
+    ("Questions about your application? Write to gradadmit@cs.x.edu or call us.", "gradadmit@cs.x.edu"),
+    ("Student Counselling Service, room 3 studienberatung [at] x.edu", "studienberatung@x.edu"),
+    ("For more information contact the Graduate Program Coordinator, Ann Lee, alee@x.edu.", "alee@x.edu"),
+    ("Professor Ann Lee works on robots. alee@x.edu", None),  # a teacher's own address
+    ("Contact webmaster@x.edu or undergrad-admissions@x.edu with questions", None),
+    ("Questions about your application? Write to admissions@other.org", None),  # not the university's own address
+    ("Meet us at x.edu to apply", None),
+])
+def test_the_address_for_applicants(text, address):
+    got = email_in(text, "x.edu")
+    assert (got and got[0]) == address
+    assert not got or quote_on_page(got[1], text, min_words=2)
+
+
+def test_an_address_reaches_the_site_and_the_model_goes_first(tmp_path):
+    page = "<main>Graduate admission to our PhD program. Questions about the application? Write to phd-office(at)cs.x.edu. Ann Lee: alee@x.edu</main>"
+    conn = make_db(tmp_path, [("https://cs.x.edu/phd/apply", "PhD Admissions", page)])
+    contact = offers(conn)["phd"]["contact"]
+    assert contact["value"] == "phd-office@cs.x.edu" and "phd-office(at)cs.x.edu" in contact["quote"]
+    with conn:
+        conn.execute("insert into claims (program_id, url, content_hash, subject, field, value, quote, kind, value_raw, detail, status, source, created_at)"
+                     " values ('x-cs', 'https://cs.x.edu/phd/apply', 'h', 'phd', 'email', 'alee@x.edu', 'Ann Lee: alee@x.edu', 'program', 'alee@x.edu', '{}', 'pending', 'model', 'now')")
+    assert offers(conn)["phd"]["contact"]["value"] == "alee@x.edu"

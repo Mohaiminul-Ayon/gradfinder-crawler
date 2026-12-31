@@ -20,7 +20,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 from gradcrawl import links
-from gradcrawl.admissions import DOCUMENT
+from gradcrawl.admissions import DOCUMENT, SOURCE as RULES
 from gradcrawl.manifest import DEFAULT_DB, connect
 from gradcrawl.papers import norm
 from gradcrawl.verify import cs_pages
@@ -146,7 +146,8 @@ def build(conn, now: datetime | None = None) -> dict:
                 offer["portal"] = best(got, is_cs)  # where the online application is filled in, with the page that links to it
             got = [c for c in mine if c["field"] == "email" and c["status"] == "verified"]
             if got:
-                offer["contact"] = evidence(got[-1])  # admissions address for applicants, with its quote
+                read = [c for c in got if c["source"] != RULES]  # the model reads who an address is for; the plain rules fill the gaps
+                offer["contact"] = evidence(read[-1]) if read else best(got, is_cs)  # address for applicants, with its quote
             f = offer["funding"]
             offer["fully_funded"] = bool(
                 f.get("funding", {}).get("value") == "full"

@@ -1,4 +1,4 @@
-"""Application documents and the online application link, read from admissions pages by plain rules (no model calls).
+"""Application documents, the online application link and the email address for applicants, read from admissions pages by plain rules (no model calls).
 
     uv run python -m gradcrawl.admissions --db data/manifest.db
 
@@ -6,6 +6,8 @@ Documents: the place on a page that names two or more application documents and 
 uses the page's own words and the quote is the page's own text, so gradcrawl.verify checks it like any other claim.
 Portal: a link in the page's main text to a known application system or the university's own "apply" site. The
 refresh spider saves those links with the words around them (page_links, kind 'portal'); the words are the quote.
+Email: the university's own address on the page that is most clearly for applicants: an office or program mailbox, or a
+person the page names as the graduate coordinator. "name(at)uni.de" counts as an address; the quote keeps it as written.
 Pages used: CS pages, and the graduate school's general admissions pages (classify.is_university_wide).
 """
 
@@ -156,6 +158,42 @@ def word_end(text: str, at: int) -> int:
     return at + (re.match(r"[^.!?]{0,20}[.!?](?= |$)", text[at:at + 30]) or re.match(r"\S*", text[at:at + 60])).end()
 
 
+# "a@x.edu", "a(at)x.de", "a [at] x.de"
+ADDRESS = re.compile(r"([\w.+-]+) ?(?:@|[\[(] ?(?:at|ät) ?[\])]) ?([\w-]+(?:\.[\w-]+)+)", re.I)
+FOR_APPLICANTS = re.compile(r"admi(?:t|ssion)|zulassung|bewerb|apply|applic|(?<!under)(?<!under-)grad(?!uation)|(?<!web)(?<!post)master"
+                            r"|phd|doctora|(?<![a-z])msc?s?(?![a-z])", re.I)
+OFFICE = re.compile(r"stud(?:y|ies|ium|ien)|info|advis|enrol|international|office|program|contact", re.I)
+OTHER_OFFICE = re.compile(r"undergrad|bachelor|exam|pruef|prüf|fachschaft|fsr|web|press|librar|housing|registrar|career|alumn|bursar|fin(?:ance|ancial|aid)"
+                          r"|help|support|privacy|datenschutz|disab|accessib|equal|title-?ix|recognition|scholarship|visa|hr@|jobs", re.I)
+ASKED_NEAR = re.compile(r"admission|appl(?:y|ication|icant)|question|contact|advi[sc]|counsel|prospective|inquir", re.I)
+COORDINATOR = re.compile(r"(?:(?<!under)(?<!under-)graduate|master['’]?s?|ph\.?d\.?|admissions?|stud(?:y|ies)|programm?e) (?:\w+ ){0,2}(?:coordinat|advis|director|manager|office)", re.I)
+
+
+def addresses(text: str) -> list[tuple[int, int, str]]:
+    """(start, end, address) of every email address in the text, "(at)" read as @."""
+    return [(m.start(), m.end(), f"{m[1]}@{m[2]}".lower()) for m in ADDRESS.finditer(text)]
+
+
+def email_in(text: str, domain: str) -> tuple[str, str] | None:
+    """(address, quote) of the page's best address for applicants on the university's own domain."""
+    text, best = " ".join(text.split()), None
+    at = 0  # the words before an address that belong to it start after the address before
+    for start, end, address in addresses(text):
+        local, host = address.split("@")
+        near, at = text[max(at, start - 110):start], end
+        if domain_of(host) != domain or OTHER_OFFICE.search(address):
+            continue
+        score = (3 if FOR_APPLICANTS.search(local) else 2.5 if OFFICE.search(local) else 2 if COORDINATOR.search(near) else 0)
+        score += 1 if score and ASKED_NEAR.search(near) else 0
+        if score < 3 or best and score <= best[0]:
+            continue
+        a = clause_start(text, start, 120)
+        if len(text[a:end].split()) < 6:  # the sentence before says whose address it is
+            a = text.rfind(" ", 0, max(0, start - 60)) + 1
+        best = (score, address, text[a:end])
+    return best[1:] if best else None
+
+
 # Application systems universities use. commonapp.org and the like are for undergraduates.
 VENDOR = re.compile(
     r"(?:^|\.)(?:applyweb\.com|applyyourself\.com|collegenet\.com|liaisoncas\.(?:com|org)|myliaison\.com|gradcas\.org|technolutions\.net"
@@ -230,7 +268,7 @@ def run(conn: sqlite3.Connection) -> dict:
     from gradcrawl.spiders.base import now
     from gradcrawl.verify import cs_pages
 
-    on_cs_page, counts = cs_pages(conn), {"documents": 0, "portal": 0}
+    on_cs_page, counts = cs_pages(conn), {"documents": 0, "portal": 0, "email": 0}
     wanted = {}
     portals: dict[tuple, list] = {}
     for r in conn.execute("select program_id, url, href, text from page_links where kind = 'portal'"):
@@ -248,6 +286,9 @@ def run(conn: sqlite3.Connection) -> dict:
         docs = documents_in(r["text"], not is_cs)
         if docs:
             facts.append(("documents", *docs))
+        email = email_in(r["text"], domain_of(urlsplit(r["url"]).hostname or ""))
+        if email:
+            facts.append(("email", *email))
         for field, value, quote in facts:
             if not GRADUATE.search(f"{r['url']} {r['title'] or ''} {quote} {r['text'][:300]}"):
                 continue
