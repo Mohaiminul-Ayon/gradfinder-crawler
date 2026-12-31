@@ -28,12 +28,13 @@ ENUMS = {
     "funding": {"full", "partial", "none", "varies"},
     "gre": {"required", "optional", "not required"},
     "tuition_waiver": {"yes", "no"},
+    "language": {"english", "german", "english and german"},  # of instruction; asked only outside the US
     "citizenship": None,  # "any", "us_only", or "listed: A, B"
     "degree": {"phd", "ms", "both"},
 }
 FIELDS = {
     "program": {"deadline", "funding", "stipend_usd", "funding_years", "tuition_waiver", "english_min", "gre",
-                "application_fee_usd", "tuition_usd", "documents", "letters", "email"},
+                "application_fee_usd", "tuition_usd", "documents", "letters", "email", "tuition", "language"},
     "professor": {"title", "areas", "email"},
     "scholarship": {"amount", "citizenship", "degree", "deadline", "documents", "letters"},
 }
@@ -85,6 +86,20 @@ University: {institution}. Department: {department}. Page: {url}
 
 PAGE TEXT:
 {text}
+"""
+
+# Added for universities outside the US, which name semesters, money and applicants differently.
+ABROAD = """
+This university is in {country}. Follow these rules as well:
+- Intakes: the winter semester starts in October, so winter semester 2027/28 is intake "Fall 2027"; the summer semester
+  starts in April, so summer semester 2028 is "Spring 2028". A yearly date without a year belongs to intake "{intake}"
+  for the winter semester. In 31.05. the day comes first.
+- When a period is given ("15 April - 31 May"), the deadline is its last day. Applicants who are not EU citizens are
+  applicant "international"; EU citizens, and people with a German degree, are "domestic". Give both when they differ.
+- Extra program fields: tuition (what non-EU students pay, with currency and period as printed, e.g. "€1,500 per
+  semester", or "none" when the page says there are no tuition fees; the small semester contribution is not tuition),
+  language (language of instruction: english | german | english and german).
+- Never use the fields that end in _usd, and give no claims of kind "professor".
 """
 
 
@@ -221,7 +236,7 @@ def queue(conn: sqlite3.Connection, limit: int, program_id: str | None = None):
     big university can't use up the day's quota."""
     rows = conn.execute(
         "select q.url, q.content_hash, q.program_id, p.text, p.tags, p.title, s.id as source_id,"
-        " coalesce(i.name, s.org) as institution, coalesce(g.department, 'Scholarship') as department"
+        " coalesce(i.name, s.org) as institution, coalesce(g.department, 'Scholarship') as department, i.country"
         " from extract_queue q join pages p on p.url = q.url and p.program_id = q.program_id"
         " left join programs g on g.id = q.program_id left join institutions i on i.id = g.institution_id"
         " left join scholarship_sources s on s.id = q.program_id"  # external award pages have no program row
@@ -246,6 +261,7 @@ def run(conn: sqlite3.Connection, llm, limit: int = 1000, reference: dict | None
     import time
 
     from gradcrawl.llm import BudgetExhausted, LLMError
+    from gradcrawl.publish import intakes
 
     start = time.monotonic()
 
@@ -259,6 +275,8 @@ def run(conn: sqlite3.Connection, llm, limit: int = 1000, reference: dict | None
             break  # the rest stays queued; leaves the run time to publish and save
         prompt = PROMPT.format(institution=task["institution"], department=task["department"], url=task["url"],
                                text=(task["text"] or "")[:MAX_PAGE_CHARS])
+        if task["country"] not in (None, "US"):
+            prompt += ABROAD.format(country=task["country"], intake=intakes(date.today())[0])
         try:
             out = llm.generate_json(prompt, SCHEMA)
         except BudgetExhausted:

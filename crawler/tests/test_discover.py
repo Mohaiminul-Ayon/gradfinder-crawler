@@ -4,7 +4,7 @@ import json
 from scrapy.http import HtmlResponse, Request
 from scrapy.spiders.sitemap import Sitemap
 
-from gradcrawl.manifest import connect
+from gradcrawl.manifest import apply_country, connect
 from gradcrawl.spiders.discover import DiscoverSpider
 
 PAGE = b"""<html><head><title>PhD Admissions</title></head><body>
@@ -55,6 +55,14 @@ def test_untagged_page_still_follows_links_but_emits_nothing(tmp_path):
     body = b"<title>About</title><a href='/graduate/admissions'>Apply</a>"
     out = list(spider(tmp_path).parse_page(response("https://cs.x.edu/about", body=body)))
     assert [type(o) for o in out] == [Request]
+
+
+def test_approved_program_page_is_kept_whatever_its_address(tmp_path):
+    apply_country(connect(tmp_path / "m.db"), {"approved": "checked", "country": "Germany", "code": "de", "universities": [
+        {"id": "x", "name": "X", "city": "X", "url": "https://www.uni-x.de/", "degrees": ["ms"], "pages": ["https://www.uni-x.de/en/619499.html"]}]})
+    s = DiscoverSpider(db=str(tmp_path / "m.db"))
+    page = response("https://www.uni-x.de/en/619499.html", b"<title>Informatics</title>", {"via": "seed"})
+    assert [o["tags"] for o in s.parse_page(page)] == [["grad"]]
 
 
 def test_anchor_text_tags_page(tmp_path):

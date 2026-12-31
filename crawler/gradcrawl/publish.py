@@ -28,8 +28,8 @@ from gradcrawl.verify import cs_pages
 SCHEMA_VERSION = 1
 STALE_AFTER = timedelta(hours=48)
 RECENT = timedelta(days=7)
-FUNDING_FIELDS = ("funding", "stipend_usd", "funding_years", "tuition_waiver", "tuition_usd", "application_fee_usd")
-REQUIREMENT_FIELDS = ("english_min", "gre", "documents", "letters")
+FUNDING_FIELDS = ("funding", "stipend_usd", "funding_years", "tuition_waiver", "tuition_usd", "tuition", "application_fee_usd")
+REQUIREMENT_FIELDS = ("language", "english_min", "gre", "documents", "letters")
 APPLY_PAGES = 4
 
 
@@ -37,6 +37,15 @@ def intakes(today: date) -> list[str]:
     """The fall cycles students are acting on: from July, next fall and the one after."""
     y = today.year + 1 if today.month >= 7 else today.year
     return [f"Fall {y}", f"Fall {y + 1}"]
+
+
+def country_name(code: str) -> str:
+    return "United States" if code == "US" else code
+
+
+def rank(detail: dict) -> tuple:
+    """Which of a program's usual deadlines to show: a final one, and the one for international applicants."""
+    return detail.get("deadline_type", "final") == "final", detail.get("applicant") == "international"
 
 
 def is_closed(deadline: str, now: datetime) -> bool:
@@ -80,12 +89,12 @@ def build(conn, now: datetime | None = None) -> dict:
         if len(apply_pages[r["program_id"]]) < APPLY_PAGES and on_cs_page(r["program_id"], r["url"], r["title"]):
             apply_pages[r["program_id"]].append({"url": r["url"], "title": r["title"]})
     programs = []
-    for p in conn.execute("select p.*, i.name as institution, i.city, i.state, i.start_url as homepage"
+    for p in conn.execute("select p.*, i.name as institution, i.city, i.state, i.country, i.start_url as homepage"
                           " from programs p join institutions i on i.id = p.institution_id order by i.name"):
         chk = checks.get(p["id"])
         last = parse_ts(chk["last_success"]) if chk else None
         recently_checked = bool(last and now - last <= RECENT)
-        entry = {"id": p["id"], "institution": p["institution"], "city": p["city"], "state": p["state"],
+        entry = {"id": p["id"], "institution": p["institution"], "city": p["city"], "state": p["state"], "country": country_name(p["country"]),
                  "department": p["department"], "homepage": p["homepage"],
                  "degrees": json.loads(p["degrees"] or '["phd"]'), "last_checked": chk["last_success"] if chk else None,
                  "stale": not last or now - last > STALE_AFTER, "apply_pages": apply_pages[p["id"]], "offers": {}}
@@ -97,7 +106,8 @@ def build(conn, now: datetime | None = None) -> dict:
                 d = json.loads(c["detail"] or "{}")
                 if (c["field"] == "deadline" and c["status"] == "verified" and d.get("recurring")
                         and c["intake"].startswith("Fall") and d.get("applicant", "all") in ("international", "all")
-                        and (usual is None or d.get("deadline_type", "final") == "final")):
+                        and (usual is None or rank(d) >= rank(usual_detail))):
+                    usual_detail = d
                     usual = {"month_day": c["value"][5:], "type": d.get("deadline_type", "final"), "evidence": evidence(c)}
             for cycle in cycles:
                 dl = [c for c in mine if c["field"] == "deadline" and c["intake"] == cycle
@@ -208,6 +218,7 @@ def build(conn, now: datetime | None = None) -> dict:
             sch_apply[r["program_id"]].append({"url": r["url"], "title": r["title"]})
     # every approved award has a card with its official page, even before its facts are read
     scholarships = defaultdict(lambda: {"fields": {}})
+    country_of = {p["id"]: p["country"] for p in programs}
     for i, src in sources.items():
         scholarships[(i, src["name"])].update(
             id=i, name=src["name"], source=json.loads(src["start_urls"])[0], org=src["org"],
@@ -220,7 +231,7 @@ def build(conn, now: datetime | None = None) -> dict:
         key = (c["program_id"], c["subject"])
         scholarships[key].update(id=f"{c['program_id']}:{c['subject']}", name=c["subject"], source=c["url"],
                                  org=src["org"] if src else None,
-                                 country=(src["country"] if src else None) or "United States", program_id=None if src else c["program_id"],
+                                 country=(src["country"] if src else country_of.get(c["program_id"])) or "United States", program_id=None if src else c["program_id"],
                                  apply_pages=sch_apply[c["program_id"]] if src else [{"url": c["url"], "title": None}])
         scholarships[key]["fields"][c["field"]] = evidence(c)
 

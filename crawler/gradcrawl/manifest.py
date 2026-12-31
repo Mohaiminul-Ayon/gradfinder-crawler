@@ -360,6 +360,38 @@ def apply_scholarships(conn: sqlite3.Connection, data: dict) -> Seeds:
     return seeds
 
 
+def apply_country(conn: sqlite3.Connection, data: dict) -> Seeds:
+    """Store the approved universities of one country outside the US (countries/*.json). Only the listed pages and
+    the pages below them are fetched: their addresses are the whole scope."""
+    if not data.get("approved"):
+        raise ValueError("a country's universities need an 'approved' note")
+    country, code, t = data["country"], data["code"], datetime.now(timezone.utc).isoformat(timespec="seconds")
+    names = {"phd": "PhD", "ms": "MS"}
+    seeds = Seeds([{
+        "id": f"{code}-{u['id']}-cs", "institution_id": f"{code}:{u['id']}", "institution": u["name"], "city": u["city"],
+        "home": public_url(u["url"]), "department": "Computer Science", "country": country, "degrees": u["degrees"],
+        "program": "Computer Science (" + ", ".join(names[d] for d in ("phd", "ms") if d in u["degrees"]) + ")",
+        "start_urls": list(u["pages"]), "scope": [{"prefix": p, "purpose": "program"} for p in u["pages"]],
+        "source": data["approved"]} for u in data["universities"]])
+    with conn:
+        for d in seeds.depts:
+            conn.execute(
+                "insert into institutions (id, name, country, start_url, source, grad_relevance, city, updated_at)"
+                " values (?, ?, ?, ?, ?, 'yes', ?, ?) on conflict (id) do update set name = excluded.name,"
+                " start_url = excluded.start_url, source = excluded.source, city = excluded.city, updated_at = excluded.updated_at",
+                (d["institution_id"], d["institution"], country, d["home"], d["source"], d["city"], t))
+            conn.execute(
+                "insert into programs (id, institution_id, department, program, start_urls, scope, override, source, degrees)"
+                " values (?, ?, ?, ?, ?, ?, 1, ?, ?) on conflict (id) do update set program = excluded.program,"
+                " start_urls = excluded.start_urls, scope = excluded.scope, source = excluded.source, degrees = excluded.degrees",
+                (d["id"], d["institution_id"], d["department"], d["program"], json.dumps(d["start_urls"]),
+                 json.dumps(d["scope"]), d["source"], json.dumps(d["degrees"])))
+        ids = [d["id"] for d in seeds.depts]
+        conn.execute("delete from programs where institution_id in (select id from institutions where country = ?)"
+                     f" and id not in ({','.join('?' * len(ids))})", (country, *ids))
+    return seeds
+
+
 def load_seeds(db: str | Path, only: set[str] | None = None) -> Seeds:
     """All programs and scholarship sources, or only the ids in `only` (one university at a time)."""
     if not Path(db).exists():
