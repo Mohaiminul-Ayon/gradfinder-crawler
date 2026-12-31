@@ -31,7 +31,7 @@ def test_classify_links():
 def make_db(tmp_path):
     conn = connect(tmp_path / "m.db")
     with conn:
-        conn.execute("insert into institutions values ('ipeds:1', 'X University-Main Campus', 'US', 'https://www.x.edu/', 't', 'yes', 'A', 'TX', 'now')")
+        conn.execute("insert into institutions (id, name, country, start_url, source, grad_relevance, city, state, updated_at) values ('ipeds:1', 'X University-Main Campus', 'US', 'https://www.x.edu/', 't', 'yes', 'A', 'TX', 'now')")
         conn.execute("insert into programs (id, institution_id, department, program, start_urls, scope, override, source, degrees)"
                      " values ('x-cs', 'ipeds:1', 'Computer Science', 'CS', '[]', '[]', 1, 't', '[\"phd\"]')")
         for url, text in (("https://cs.x.edu/people/", DIRECTORY), ("https://cs.x.edu/people/ada", PROFILE)):
@@ -114,3 +114,10 @@ def test_shared_lab_site_is_nobodys_website(tmp_path):
     profs = {p["name"]: p for p in build(conn, NOW)["professors"]}
     assert "website" not in profs["Ada Lovelace"]["links"] and "website" not in profs["Alan Turing"]["links"]
     assert profs["Ada Lovelace"]["links"]["linkedin"]
+
+
+def test_papers_look_for_the_university_in_its_own_country():
+    fake = FakeAPI({"/institutions?": {"results": [{"id": "https://openalex.org/I1", "country_code": "US"},
+                                                   {"id": "https://openalex.org/I2", "country_code": "DE"}]}})
+    api = papers.OpenAlex(urlopen=fake, pause=0)
+    assert (api.institution("X"), api.institution("X", "Germany")) == ("I1", "I2")

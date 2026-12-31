@@ -126,7 +126,7 @@ def test_professor_and_scholarship_and_requirements():
 def make_db(tmp_path, page=PAGE):
     conn = connect(tmp_path / "m.db")
     with conn:
-        conn.execute("insert into institutions values ('ipeds:1', 'X', 'US', 'https://x.edu/', 't', 'yes', null, null, 'now')")
+        conn.execute("insert into institutions (id, name, country, start_url, source, grad_relevance, city, state, updated_at) values ('ipeds:1', 'X', 'US', 'https://x.edu/', 't', 'yes', null, null, 'now')")
         conn.execute("insert into programs (id, institution_id, department, program, start_urls, scope, override, source) values ('x-cs', 'ipeds:1', 'CS', 'PhD', '[]', '[]', 1, 't')")
         conn.execute("insert into pages (program_id, url, tags, first_seen, last_seen, content_hash, text)"
                      " values ('x-cs', 'https://cs.x.edu/phd/', 'phd', 'now', 'now', 'h1', ?)", (page,))

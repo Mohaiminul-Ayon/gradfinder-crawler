@@ -41,7 +41,7 @@ def manifest(tmp_path, scope):
     db = tmp_path / "m.db"
     conn = connect(db)
     with conn:
-        conn.execute("insert into institutions values ('ipeds:1', 'X University', 'US', ?, 'test', 'yes', null, null, 'now')", (HOME,))
+        conn.execute("insert into institutions (id, name, country, start_url, source, grad_relevance, city, state, updated_at) values ('ipeds:1', 'X University', 'US', ?, 'test', 'yes', null, null, 'now')", (HOME,))
         conn.execute("insert into programs (id, institution_id, department, program, start_urls, scope, override, source) values ('x-cs', 'ipeds:1', 'CS', 'PhD', ?, ?, 0, 'test')",
                      (json.dumps([scope[0]["prefix"]]), json.dumps(scope)))
     conn.close()

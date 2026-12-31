@@ -121,7 +121,7 @@ def test_a_link_inside_a_long_text_keeps_the_words_next_to_it():
 def make_db(tmp_path, pages):
     conn = connect(tmp_path / "m.db")
     with conn:
-        conn.execute("insert into institutions values ('ipeds:1', 'X', 'US', 'https://www.x.edu/', 't', 'yes', null, null, 'now')")
+        conn.execute("insert into institutions (id, name, country, start_url, source, grad_relevance, city, state, updated_at) values ('ipeds:1', 'X', 'US', 'https://www.x.edu/', 't', 'yes', null, null, 'now')")
         conn.execute("insert into programs (id, institution_id, department, program, start_urls, scope, override, source, degrees)"
                      " values ('x-cs', 'ipeds:1', 'CS', 'CS', ?, ?, 0, 't', '[\"phd\", \"ms\"]')",
                      (json.dumps(["https://www.x.edu/", "https://cs.x.edu/"]),

@@ -89,12 +89,12 @@ def build(conn, now: datetime | None = None) -> dict:
         if len(apply_pages[r["program_id"]]) < APPLY_PAGES and on_cs_page(r["program_id"], r["url"], r["title"]):
             apply_pages[r["program_id"]].append({"url": r["url"], "title": r["title"]})
     programs = []
-    for p in conn.execute("select p.*, i.name as institution, i.city, i.state, i.country, i.start_url as homepage"
+    for p in conn.execute("select p.*, i.name as institution, i.city, i.state, i.country, i.type, i.start_url as homepage"
                           " from programs p join institutions i on i.id = p.institution_id order by i.name"):
         chk = checks.get(p["id"])
         last = parse_ts(chk["last_success"]) if chk else None
         recently_checked = bool(last and now - last <= RECENT)
-        entry = {"id": p["id"], "institution": p["institution"], "city": p["city"], "state": p["state"], "country": country_name(p["country"]),
+        entry = {"id": p["id"], "institution": p["institution"], "city": p["city"], "state": p["state"], "country": country_name(p["country"]), "type": p["type"],
                  "department": p["department"], "homepage": p["homepage"],
                  "degrees": json.loads(p["degrees"] or '["phd"]'), "last_checked": chk["last_success"] if chk else None,
                  "stale": not last or now - last > STALE_AFTER, "apply_pages": apply_pages[p["id"]], "offers": {}}

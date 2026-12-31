@@ -36,7 +36,7 @@ class FakeLLM:
 def make_db(tmp_path, pages=((URL, TEXT),)):
     conn = connect(tmp_path / "m.db")
     with conn:
-        conn.execute("insert into institutions values ('ipeds:1', 'X University', 'US', 'https://x.edu/', 't', 'yes', null, null, 'now')")
+        conn.execute("insert into institutions (id, name, country, start_url, source, grad_relevance, city, state, updated_at) values ('ipeds:1', 'X University', 'US', 'https://x.edu/', 't', 'yes', null, null, 'now')")
         conn.execute("insert into programs (id, institution_id, department, program, start_urls, scope, override, source) values ('x-cs', 'ipeds:1', 'Computer Science', 'PhD', '[]', '[]', 1, 't')")
         for i, (url, text) in enumerate(pages):
             conn.execute("insert into pages (program_id, url, tags, first_seen, last_seen, content_hash, text)"

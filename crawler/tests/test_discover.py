@@ -22,7 +22,7 @@ def spider(tmp_path):
     db = tmp_path / "m.db"
     conn = connect(db)
     with conn:
-        conn.execute("insert into institutions values ('ipeds:1', 'X', 'US', 'https://x.edu/', 'test', 'yes', null, null, 'now')")
+        conn.execute("insert into institutions (id, name, country, start_url, source, grad_relevance, city, state, updated_at) values ('ipeds:1', 'X', 'US', 'https://x.edu/', 'test', 'yes', null, null, 'now')")
         conn.execute("insert into programs (id, institution_id, department, program, start_urls, scope, override, source) values ('x-cs', 'ipeds:1', 'CS', 'PhD', ?, ?, 1, 'test')",
                      (json.dumps(["https://cs.x.edu/"]), json.dumps([{"prefix": "https://cs.x.edu/", "purpose": "department"}])))
     conn.close()
