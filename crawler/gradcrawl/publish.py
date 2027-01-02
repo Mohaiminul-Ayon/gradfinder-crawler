@@ -21,6 +21,8 @@ from pathlib import Path
 
 from gradcrawl import links
 from gradcrawl.admissions import DOCUMENT, SOURCE as RULES
+from gradcrawl.classify import for_other_degree
+from gradcrawl.countries import is_abroad
 from gradcrawl.manifest import DEFAULT_DB, connect
 from gradcrawl.papers import norm
 from gradcrawl.verify import cs_pages
@@ -28,7 +30,7 @@ from gradcrawl.verify import cs_pages
 SCHEMA_VERSION = 1
 STALE_AFTER = timedelta(hours=48)
 RECENT = timedelta(days=7)
-FUNDING_FIELDS = ("funding", "stipend_usd", "funding_years", "tuition_waiver", "tuition_usd", "tuition", "application_fee_usd")
+FUNDING_FIELDS = ("funding", "stipend_usd", "funding_years", "tuition_waiver", "tuition_usd", "tuition", "tuition_local", "application_fee_usd")
 REQUIREMENT_FIELDS = ("language", "english_min", "gre", "documents", "letters")
 APPLY_PAGES = 4
 
@@ -78,12 +80,13 @@ def build(conn, now: datetime | None = None) -> dict:
     for c in conn.execute("select c.*, p.title as page_title from claims c left join pages p on p.url = c.url"
                           " and p.program_id = c.program_id where c.status in ('verified', 'conflict') order by c.id"):
         claims[c["program_id"]].append(c)
+    hidden = not_ready(conn, claims)
     checks = {r["program_id"]: r for r in conn.execute(
         "select program_id, max(last_success) as last_success, sum(coalesce(fail_count, 0) > 0) as failing,"
         " count(*) as pages from pages group by program_id")}
     apply_pages = defaultdict(list)  # official CS admissions pages that answer "how do I apply?"
     on_cs_page = cs_pages(conn)
-    is_cs = lambda c: on_cs_page(c["program_id"], c["url"], c["page_title"])  # noqa: E731
+    is_cs = lambda c: on_cs_page(c["program_id"], c["url"], c["page_title"], general=False)  # noqa: E731
     for r in conn.execute("select program_id, url, title from pages where tags like '%admissions%'"
                           " and last_success is not null order by (tags like '%phd%') desc, depth, url"):
         if len(apply_pages[r["program_id"]]) < APPLY_PAGES and on_cs_page(r["program_id"], r["url"], r["title"]):
@@ -91,6 +94,8 @@ def build(conn, now: datetime | None = None) -> dict:
     programs = []
     for p in conn.execute("select p.*, i.name as institution, i.city, i.state, i.country, i.type, i.start_url as homepage"
                           " from programs p join institutions i on i.id = p.institution_id order by i.name"):
+        if p["id"] in hidden:
+            continue
         chk = checks.get(p["id"])
         last = parse_ts(chk["last_success"]) if chk else None
         recently_checked = bool(last and now - last <= RECENT)
@@ -167,6 +172,8 @@ def build(conn, now: datetime | None = None) -> dict:
         return key
 
     for c in conn.execute("select * from claims where status = 'verified' and kind = 'professor' order by id"):
+        if c["program_id"] in hidden:
+            continue
         key = key_of(c["program_id"], c["subject"])
         professors[key].update(program_id=c["program_id"], name=key[1], source=c["url"])
         professors[key]["fields"][c["field"]] = evidence(c)
@@ -187,6 +194,8 @@ def build(conn, now: datetime | None = None) -> dict:
         prof["links"] = {k: v for k, v in prof["links"].items() if k == "page" or shared[(key[0], v)] == 1}
     # CSRankings: links and areas for professors we have, and the ones our crawl hasn't reached yet
     for r in conn.execute("select * from csrankings_faculty order by program_id, name"):
+        if r["program_id"] in hidden:
+            continue
         key = key_of(r["program_id"], r["name"])
         prof = professors[key]
         if "name" not in prof:  # not on the faculty pages we've read
@@ -224,7 +233,13 @@ def build(conn, now: datetime | None = None) -> dict:
         scholarships[(i, src["name"])].update(
             id=i, name=src["name"], source=json.loads(src["start_urls"])[0], org=src["org"],
             country=src["country"] or "United States", program_id=None, apply_pages=sch_apply[i])
-    for c in conn.execute("select * from claims where status = 'verified' and kind = 'scholarship' order by id"):
+    awards = conn.execute("select * from claims where status = 'verified' and kind = 'scholarship' order by id").fetchall()
+    foreign = {r["id"] for r in conn.execute("select p.id, i.country from programs p join institutions i on i.id = p.institution_id")
+               if is_abroad(r["country"])}
+    elsewhere = {(c["program_id"], c["subject"]) for c in awards if c["program_id"] in foreign and for_other_degree(c["quote"] or "")}
+    for c in awards:
+        if c["program_id"] in hidden or (c["program_id"], c["subject"]) in elsewhere:
+            continue
         src = sources.get(c["program_id"])
         if src and same_award(src["name"], c["subject"]):
             scholarships[(c["program_id"], src["name"])]["fields"][c["field"]] = evidence(c)
@@ -253,6 +268,15 @@ def build(conn, now: datetime | None = None) -> dict:
     }
     validate(snapshot)
     return snapshot
+
+
+def not_ready(conn, claims: dict) -> set[str]:
+    """Programs of countries outside the US that have no verified program fact at any university yet: a country opens on
+    the site with its first proven facts, not with a list of names."""
+    country = {r["id"]: r["country"] for r in conn.execute(
+        "select p.id, i.country from programs p join institutions i on i.id = p.institution_id")}
+    ready = {country.get(pid) for pid, got in claims.items() if any(c["kind"] == "program" and c["status"] == "verified" for c in got)}
+    return {pid for pid, name in country.items() if is_abroad(name) and name not in ready}
 
 
 def same_award(name: str, subject: str) -> bool:

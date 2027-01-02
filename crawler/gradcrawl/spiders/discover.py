@@ -21,6 +21,7 @@ from scrapy.http import TextResponse
 from scrapy.spiders import SitemapSpider
 
 from gradcrawl.classify import FUNDING_BODY, HOW_TO_APPLY, TAGS, classify, crawl_value, is_cs, is_facet, is_hub, is_nav, is_skipped, is_university_wide
+from gradcrawl.countries import is_abroad
 from gradcrawl.manifest import DEFAULT_DB
 from gradcrawl.scope import department_sites, normalize, on_site
 from gradcrawl.spiders.base import ManifestMixin
@@ -37,7 +38,8 @@ class DiscoverSpider(ManifestMixin, SitemapSpider):
         # Only follow sitemaps (from robots.txt or sitemap indexes) on approved hosts; TrustMiddleware rechecks.
         self.sitemap_follow = [rf"^https://([^/]+\.)?{re.escape(d)}/" for d in self.allowed_domains]
         self.found: dict[str, set[str]] = defaultdict(set)
-        home = {d["id"]: {s["prefix"] for s in d["scope"] if s["purpose"] == "institution"} for d in self.seeds.depts}
+        self.home = home = {d["id"]: [s["prefix"] for s in d["scope"] if s["purpose"] == "institution"][:1] for d in self.seeds.depts}
+        self.abroad = {d["id"]: d.get("kind") != "scholarship" and is_abroad(d["country"]) for d in self.seeds.depts}
         self.sites = {d["id"]: department_sites([u for u in d["start_urls"] if home[d["id"]] and u not in home[d["id"]]])
                       for d in self.seeds.depts}  # the CS department's own pages under whole-institution scope
         super().__init__(*args, **kwargs)
@@ -45,7 +47,9 @@ class DiscoverSpider(ManifestMixin, SitemapSpider):
     async def start(self):
         for d in self.seeds.depts:
             for url in d["start_urls"]:
-                yield scrapy.Request(url, self.parse_page, errback=self.on_error, meta={"via": "seed", "program": d["id"]})
+                # a country's list names up to ten pages of a university: fetched before any link found on them
+                yield scrapy.Request(url, self.parse_page, errback=self.on_error, priority=50 if self.abroad[d["id"]] else 0,
+                                     meta={"via": "seed", "program": d["id"], "listed": self.abroad[d["id"]] and url not in self.home[d["id"]]})
         async for req in super().start():
             yield req
 
@@ -57,7 +61,7 @@ class DiscoverSpider(ManifestMixin, SitemapSpider):
                 continue
             m = self.seeds.match(loc)
             useful = m and not is_skipped(loc) and (
-                (classify(loc) and self.keep(loc, "", m[1], on_site(loc, self.sites[m[0]])))
+                (classify(loc, abroad=self.abroad[m[0]]) and self.keep(loc, "", m[1], on_site(loc, self.sites[m[0]])))
                 or (m[1] == "institution" and is_cs(loc))  # e.g. the CS major page that links to the department
             )
             if index or useful:
@@ -69,7 +73,8 @@ class DiscoverSpider(ManifestMixin, SitemapSpider):
             meta = {"via": "sitemap", "parent": response.url, "program": self.seeds.dept_for(loc)}
             return scrapy.Request(loc, callback=callback, errback=self.on_error, meta=meta,
                                   priority=self.priority(loc, "", nav_counts=False,
-                                                         in_dept=on_site(loc, self.sites.get(meta["program"], []))))
+                                                         in_dept=on_site(loc, self.sites.get(meta["program"], [])),
+                                                         abroad=self.abroad.get(meta["program"], False)))
         # sitemap files may sit outside the program's path prefix
         return scrapy.Request(loc, callback=callback, errback=self.on_error, meta={"sitemap": True})
 
@@ -80,23 +85,23 @@ class DiscoverSpider(ManifestMixin, SitemapSpider):
             or is_university_wide(url, title)
 
     @staticmethod
-    def wanted(link: str, text: str, purpose: str, on_cs_page: bool) -> bool:
+    def wanted(link: str, text: str, purpose: str, on_cs_page: bool, abroad: bool = False) -> bool:
         """Whether to follow a link. From a university homepage, head for the CS department first."""
         if purpose != "institution" or on_cs_page:
-            return bool(classify(link, text)) or is_hub(link, text)
+            return bool(classify(link, text, abroad)) or is_hub(link, text)
         return is_cs(link, text) or is_nav(link, text) or is_university_wide(link, text)
 
     @staticmethod
-    def priority(link: str, text: str, nav_counts: bool, in_dept: bool = False) -> int:
+    def priority(link: str, text: str, nav_counts: bool, in_dept: bool = False, abroad: bool = False) -> int:
         """CS pages first (most useful first), then navigation toward the department, then other
         tagged pages (graduate-school-wide), so a crawl from a homepage reaches the department early."""
         if in_dept or is_cs(link, text):
-            return crawl_value(link, text)
+            return crawl_value(link, text, abroad)
         if is_university_wide(link, text) and HOW_TO_APPLY.search(f"{link} {text}"):
             return 38  # the graduate school's own list of what to send, before the CS degree pages
         if nav_counts and is_nav(link, text):
             return 10
-        return 5 if classify(link, text) else 0
+        return 5 if classify(link, text, abroad) else 0
 
     def parse_page(self, response):
         url = normalize(response.url)
@@ -104,11 +109,14 @@ class DiscoverSpider(ManifestMixin, SitemapSpider):
         if m is None or not url.startswith("https://") or not isinstance(response, TextResponse):
             return  # redirected out of scope, or not an HTML/text page
         dept, purpose = m
+        abroad = self.abroad[dept]
         title = " ".join(response.css("title::text").get(default="").split())
         anchor = response.meta.get("anchor", "")
-        in_dept = on_site(url, self.sites[dept])
+        # a listed page that moved is still the page that was listed
+        listed = response.meta.get("listed", False)
+        in_dept = listed or on_site(url, self.sites[dept])
         on_cs_page = in_dept or is_cs(url, f"{title} {anchor}")
-        tags = classify(url, f"{title} {anchor}")
+        tags = classify(url, f"{title} {anchor}", abroad)
         if purpose == "scholarship" and "funding" not in tags:
             tags = sorted([*tags, "funding"])  # every page of an approved award is about that award
         if not tags and purpose == "program" and response.meta.get("via") == "seed":
@@ -116,7 +124,9 @@ class DiscoverSpider(ManifestMixin, SitemapSpider):
         if {"phd", "admissions"} & set(tags) and "funding" not in tags:
             if FUNDING_BODY.search(response.xpath("string(//body)").get(default="")):
                 tags = sorted([*tags, "funding"])
-        if tags and self.keep(url, f"{title} {anchor}", purpose, in_dept):
+        # the university's general fee or language page that a listed page links to
+        linked = response.meta.get("linked") and {"admissions", "funding"} & set(tags)
+        if tags and (linked or self.keep(url, f"{title} {anchor}", purpose, in_dept)):
             self.found[dept].update(tags)
             self.logger.info("found %s [%s] %s", dept, ",".join(tags), url)  # visible mid-run; the feed file is buffered
             item = {
@@ -142,11 +152,11 @@ class DiscoverSpider(ManifestMixin, SitemapSpider):
                 if p.scheme in ("http", "https") and not self.seeds.host_allowed(p.hostname) and classify(link, text):
                     self.review(dept, link, "unapproved host", parent=url)  # E1-02.02
                 continue
-            if self.wanted(link, text, self.seeds.match(link)[1], on_cs_page):
-                priority = self.priority(link, text, nav_counts=not on_cs_page, in_dept=on_site(link, self.sites[dept]))
+            if self.wanted(link, text, self.seeds.match(link)[1], on_cs_page, abroad):
+                priority = self.priority(link, text, nav_counts=not on_cs_page, in_dept=listed or on_site(link, self.sites[dept]), abroad=abroad)
                 yield scrapy.Request(
                     link, self.parse_page, errback=self.on_error, priority=priority,
-                    meta={"via": "link", "parent": url, "anchor": text, "program": dept},
+                    meta={"via": "link", "parent": url, "anchor": text, "program": dept, "linked": listed},
                 )
 
     def on_error(self, failure):

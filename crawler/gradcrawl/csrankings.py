@@ -20,6 +20,7 @@ from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
+from gradcrawl import countries
 from gradcrawl.manifest import DEFAULT_DB, connect
 from gradcrawl.scope import domain_of
 
@@ -27,7 +28,7 @@ BASE = "https://raw.githubusercontent.com/emeryberger/CSrankings/gh-pages/"
 FILES = ("csrankings.csv", "institutions.csv", "generated-author-info.csv")
 RECENT_YEARS = 5
 REFRESH_DAYS = 7
-COUNTRIES = {"us": "US", "de": "Germany"}  # CSRankings' country code → ours
+COUNTRIES = {"us": "US", **{c.code: name for name, c in countries.COUNTRIES.items()}}  # CSRankings' country code → ours
 
 # CSRankings venue → research area (the areas csrankings.org shows)
 AREAS = {
@@ -56,6 +57,7 @@ CAMPUS = {
     "University of Magdeburg": "Otto von Guericke University Magdeburg",
     "TTI Chicago": None,  # its own institute, on a uchicago.edu address
 }
+MATCHED_BY_ADDRESS = ("us", "de")  # these lists were made without CSRankings' names; the others give them
 AREA_OF = {v: a for a, venues in AREAS.items() for v in venues}
 
 
@@ -126,11 +128,25 @@ def programs_by_domain(conn) -> tuple[dict, dict]:
     return by_domain, by_name
 
 
+def programs_by_affiliation(conn) -> dict[str, list]:
+    """CSRankings affiliation → [(program, web domain)] of our universities whose list names it (countries/*.json)."""
+    out = defaultdict(list)
+    for r in conn.execute("select i.csrankings_name as name, i.start_url, p.id from institutions i join programs p on p.institution_id = i.id"
+                          " where i.csrankings_name is not null order by p.rowid"):
+        out[r["name"]].append((r["id"], domain_of(urlsplit(r["start_url"]).hostname or "")))
+    return out
+
+
 def match_institutions(conn, institutions: dict) -> dict:
-    """CSRankings affiliation → our program, by the university's web domain, else by name."""
+    """CSRankings affiliation → our program: the name our list gives it, else the university's web domain, else its name.
+    An affiliation that two of our universities share goes to the first; run() moves each professor to their own."""
     by_domain, by_name = programs_by_domain(conn)
+    listed = {name: programs[0][0] for name, programs in programs_by_affiliation(conn).items()}
     out = {}
     for aff, r in institutions.items():
+        if aff in listed or r.get("countryabbrv", "us").lower() not in MATCHED_BY_ADDRESS:
+            out[aff] = listed.get(aff)
+            continue
         if aff in CAMPUS:
             out[aff] = by_name.get(norm_inst(CAMPUS[aff] or ""))
             continue
@@ -158,8 +174,15 @@ def download(name: str, urlopen=urllib.request.urlopen) -> str:
 def run(conn, files: dict, today: datetime) -> dict:
     people = faculty(files, today.year - RECENT_YEARS)
     programs = match_institutions(conn, institutions(files))
+    shared = {name: own for name, own in programs_by_affiliation(conn).items() if len(own) > 1}
+
+    def program_of(p: dict) -> str:
+        """Two universities on one CSRankings row ("Chalmers/GU"): a professor belongs to the one their homepage is at."""
+        at = domain_of(urlsplit(p["homepage"] or "").hostname or "")
+        return next((pid for pid, domain in shared.get(p["affiliation"], ()) if domain == at), programs[p["affiliation"]])
+
     stamp = today.isoformat(timespec="seconds")
-    kept = [(programs[p["affiliation"]], p["name"], p["homepage"], p["scholar_id"], json.dumps(p["areas"]), stamp)
+    kept = [(program_of(p), p["name"], p["homepage"], p["scholar_id"], json.dumps(p["areas"]), stamp)
             for p in people if p["affiliation"] in programs]
     with conn:  # replace the whole list, so people who left drop out
         conn.execute("delete from csrankings_faculty")

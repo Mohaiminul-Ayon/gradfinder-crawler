@@ -1,5 +1,6 @@
 """Program seeds, their trust policy, and URL scope checks."""
 
+import re
 from urllib.parse import urlsplit, urlunsplit
 
 REQUIRED = ("id", "institution", "department", "country", "program", "start_urls", "scope", "source")
@@ -10,11 +11,21 @@ REQUIRED = ("id", "institution", "department", "country", "program", "start_urls
 PURPOSES = ("program", "department", "institution", "scholarship")
 
 
+# Countries whose universities are registered one level down: u-tokyo.ac.jp, anu.edu.au, tuwien.ac.at
+DEEP_SUFFIX = re.compile(r"\.(?:ac|edu|co|or|go|gov|gv|com|org|net|ne)\.[a-z]{2}$")
+
+
+def domain_labels(host: str) -> int:
+    """How many of the host's last labels are the name its owner registered."""
+    return 3 if DEEP_SUFFIX.search(host) else 2
+
+
 def domain_of(host: str) -> str:
-    """The university's own domain: a .edu or .de name is its last two labels (web.mit.edu -> mit.edu)."""
-    # shortcut: other hosts just drop a leading "www."; use a public-suffix list for countries with deeper names.
-    if host.endswith((".edu", ".de")):
-        return ".".join(host.split(".")[-2:])
+    """The university's own domain: under .edu or a country's own ending, the registered name (web.mit.edu -> mit.edu,
+    comp.anu.edu.au -> anu.edu.au)."""
+    # shortcut: .org, .com and the like just drop a leading "www."; use a public-suffix list if one needs more.
+    if re.search(r"\.(?:edu|[a-z]{2})$", host):
+        return ".".join(host.split(".")[-domain_labels(host):])
     return host[4:] if host.startswith("www.") else host
 
 

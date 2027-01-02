@@ -14,7 +14,7 @@ FILES = {
                         "X University,northamerica,us,https://www.cs.x.edu/\n"
                         "Univ. of Y,northamerica,us,https://cs.y.org/\n"
                         "Z Tech,europe,de,https://www.informatik.z.de/en/\n"
-                        "Q Paris,europe,fr,https://q.fr/\n",
+                        "Q Paris,europe,xx,https://q.fr/\n",
     "csrankings.csv": "name,affiliation,homepage,scholarid,orcid\n"
                       "Ada Lovelace,X University,https://ada.x.edu/,abcAAAAJ,\n"
                       "Ada  Lovelace,X University,https://ada.x.edu/,abcAAAAJ,\n"  # alias, no papers of its own
@@ -51,9 +51,16 @@ def make_db(tmp_path):
     return conn
 
 
+def page(conn, program, url, text):
+    with conn:
+        conn.execute("insert into pages (program_id, url, tags, first_seen, last_seen, content_hash, text, last_success)"
+                     " values (?, ?, 'grad', 'now', 'now', 'h', ?, '2027-01-20T06:00:00+00:00')", (program, url, text))
+    return url, "h", program
+
+
 def test_faculty_list():
     got = {p["name"]: p for p in csrankings.faculty(FILES, since=2022)}
-    assert set(got) == {"Ada Lovelace", "Wei Wang", "Grace Hopper", "Hans Z"}  # no alias, no inactive, no French
+    assert set(got) == {"Ada Lovelace", "Wei Wang", "Grace Hopper", "Hans Z"}  # no alias, no inactive, no other country
     assert got["Ada Lovelace"]["areas"] == ["Natural language processing", "Machine learning"]
     assert got["Wei Wang"]["homepage"] == "https://cs.x.edu/~wei" and got["Wei Wang"]["scholar_id"] is None
 
@@ -109,6 +116,9 @@ def test_german_faculty_reach_their_university(tmp_path):
     apply_country(conn, {"approved": "checked", "country": "Germany", "code": "de", "universities": [
         {"id": "z", "name": "Technical University of Z", "city": "Z", "type": "public", "url": "https://www.z.de/",
          "degrees": ["ms"], "pages": ["https://www.z.de/master/"]}]})
+    store_claims(conn, *page(conn, "de-z-cs", "https://www.z.de/master/", "Language of instruction: English."), [
+        {"kind": "program", "subject": "ms", "field": "language", "value": "english", "quote": "Language of instruction: English."}], "gemini")
+    verify(conn)
     assert not csrankings.fresh(conn, NOW)  # a new country doesn't wait for next week's list
     assert csrankings.run(conn, FILES, NOW)["professors"] == 4
     assert csrankings.fresh(conn, NOW)
@@ -116,3 +126,21 @@ def test_german_faculty_reach_their_university(tmp_path):
     hans = next(p for p in snap["professors"] if p["name"] == "Hans Z")
     assert hans["program_id"] == "de-z-cs" and hans["csrankings"]["areas"] == ["Computer vision"]
     assert {p["id"]: p["type"] for p in snap["programs"]} == {"p1-cs": None, "p2-cs": None, "de-z-cs": "public"}
+
+
+def test_our_list_names_the_affiliation_and_a_shared_row_counts_nobody_twice(tmp_path):
+    conn = make_db(tmp_path)
+    uni = {"city": "G", "type": "public", "degrees": ["ms"], "department_pages": [], "pages": {}}
+    apply_country(conn, {"approved": "checked", "country": "Sweden", "code": "se", "universities": [
+        {**uni, "id": "c", "name": "Chalmers University of Technology", "url": "https://www.chalmers.se/", "csrankings_name": "Chalmers/GU"},
+        {**uni, "id": "g", "name": "University of Gothenburg", "url": "https://www.gu.se/", "csrankings_name": "Chalmers/GU"}]})
+    people = (("Ann A", "https://www.cse.chalmers.se/~ann"), ("Bo B", "https://www.gu.se/en/bo"), ("Cy C", "https://cy.github.io/"))
+    files = {
+        "institutions.csv": "institution,region,countryabbrv,homepage\nChalmers/GU,europe,se,https://www.chalmers.se/en/departments/cse/\n"
+                            "University of Y,europe,se,https://y.se/\n",  # the name of a US university of ours: not that one
+        "csrankings.csv": "name,affiliation,homepage,scholarid,orcid\n" + "".join(f"{n},Chalmers/GU,{h},,\n" for n, h in people)
+                          + "Dag D,University of Y,https://y.se/dag,,\n",
+        "generated-author-info.csv": "name,dept,area,count,adjustedcount,year\n" + "".join(f"{n},x,acl,1,1,2026\n" for n in ("Ann A", "Bo B", "Cy C", "Dag D"))}
+    csrankings.run(conn, files, NOW)
+    got = [tuple(r) for r in conn.execute("select program_id, name from csrankings_faculty order by name")]
+    assert got == [("se-c-cs", "Ann A"), ("se-g-cs", "Bo B"), ("se-c-cs", "Cy C")]

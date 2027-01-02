@@ -33,7 +33,7 @@ def pending(conn, count: int, now: datetime | None = None) -> list[str]:
         "select id from scholarship_sources s where (crawled_at is null or crawled_at < ?) and not exists"
         " (select 1 from pages g where g.program_id = s.id and g.text is not null) order by rowid", (cutoff,))]
     return (awards + [r["id"] for r in conn.execute(
-        "select p.id from programs p where (p.crawled_at is null or p.crawled_at < ?) and (not exists"
+        "select p.id from programs p where p.start_urls != '[]' and (p.crawled_at is null or p.crawled_at < ?) and (not exists"
         " (select 1 from claims c where c.program_id = p.id and c.kind = 'program' and c.status = 'verified' and c.source != 'rules')"
         " or not exists (select 1 from claims c where c.program_id = p.id and c.field = 'documents' and c.kind = 'program' and c.status = 'verified'))"
         " order by p.crawled_at is not null, coalesce(p.phd_awards, 0) desc, p.id", (cutoff,))])[:count]

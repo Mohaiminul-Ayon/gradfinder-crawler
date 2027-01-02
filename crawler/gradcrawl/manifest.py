@@ -16,7 +16,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from gradcrawl.scope import Seeds, normalize
+from gradcrawl.countries import COUNTRIES
+from gradcrawl.scope import Seeds, domain_of, normalize
 
 CRAWLER_DIR = Path(__file__).resolve().parents[1]
 DEFAULT_DB = CRAWLER_DIR / "data" / "manifest.db"
@@ -173,7 +174,8 @@ def connect(db: str | Path) -> sqlite3.Connection:
     conn.execute("pragma foreign_keys = on")
     conn.executescript(SCHEMA)
     _add_columns(conn, "pages", PAGE_FETCH_COLUMNS)
-    _add_columns(conn, "institutions", {"type": "text"})  # public | private, where a country's list says it
+    # public | private and the name in CSRankings, where a country's list says it
+    _add_columns(conn, "institutions", {"type": "text", "csrankings_name": "text"})
     _add_columns(conn, "claims", {"detail": "text", "reviewer": "text", "reviewed_at": "text"})
     _add_columns(conn, "scholarship_sources", {"country": "text", "crawled_at": "text"})
     _add_columns(conn, "programs", {"degrees": "text", "phd_awards": "integer", "crawled_at": "text"})  # degrees: JSON list; awards: IPEDS
@@ -361,34 +363,55 @@ def apply_scholarships(conn: sqlite3.Connection, data: dict) -> Seeds:
     return seeds
 
 
+def country_seed(u: dict) -> dict:
+    """Where the crawl of one university from a country's list starts, and how far it may go."""
+    if isinstance(u["pages"], list):
+        return {"start_urls": u["pages"], "scope": [{"prefix": p, "purpose": "program"} for p in u["pages"]], "override": True}
+    home = public_url(u["url"])
+    starts = [public_url(p) for p in [*u["department_pages"], *(p for kind in u["pages"].values() for p in kind)]]
+    if not starts:
+        return {"start_urls": [], "scope": [], "override": False}
+    sites, domains = [home], {domain_of(urlsplit(home).hostname)}
+    for p in starts:  # a department or course on a web domain of its own (cs.lth.se for lunduniversity.lu.se)
+        if domain_of(urlsplit(p).hostname) not in domains:
+            domains.add(domain_of(urlsplit(p).hostname))
+            sites.append(f"https://{urlsplit(p).hostname}/")
+    return {"start_urls": list(dict.fromkeys([*starts, home])), "scope": [{"prefix": s, "purpose": "institution"} for s in sites],
+            "override": False}
+
+
 def apply_country(conn: sqlite3.Connection, data: dict) -> Seeds:
-    """Store the approved universities of one country outside the US (countries/*.json). Only the listed pages and
-    the pages below them are fetched: their addresses are the whole scope."""
+    """Store the approved universities of one country outside the US (countries/*.json). Like a US university, one starts
+    at its department and homepage and may be searched as a whole. A university whose list gives only "pages", each
+    checked by hand, keeps to those and the pages below them. One whose site refuses robots has no start page: it is
+    stored, so its professors from CSRankings have a place, and never fetched."""
     if not data.get("approved"):
         raise ValueError("a country's universities need an 'approved' note")
+    if COUNTRIES.get(data["country"]) is None or COUNTRIES[data["country"]].code != data["code"]:
+        raise ValueError(f"{data['country']} ({data['code']}) has no row in gradcrawl.countries")
     country, code, t = data["country"], data["code"], datetime.now(timezone.utc).isoformat(timespec="seconds")
     names = {"phd": "PhD", "ms": "MS"}
-    seeds = Seeds([{
+    depts = [{
         "id": f"{code}-{u['id']}-cs", "institution_id": f"{code}:{u['id']}", "institution": u["name"], "city": u["city"], "type": u.get("type"),
         "home": public_url(u["url"]), "department": "Computer Science", "country": country, "degrees": u["degrees"],
         "program": "Computer Science (" + ", ".join(names[d] for d in ("phd", "ms") if d in u["degrees"]) + ")",
-        "start_urls": list(u["pages"]), "scope": [{"prefix": p, "purpose": "program"} for p in u["pages"]],
-        "source": data["approved"]} for u in data["universities"]])
+        "csrankings_name": u.get("csrankings_name"), **country_seed(u), "source": data["approved"]} for u in data["universities"]]
+    seeds = Seeds([d for d in depts if d["start_urls"]])
     with conn:
-        for d in seeds.depts:
+        for d in depts:
             conn.execute(
-                "insert into institutions (id, name, country, start_url, source, grad_relevance, city, type, updated_at)"
-                " values (?, ?, ?, ?, ?, 'yes', ?, ?, ?) on conflict (id) do update set name = excluded.name,"
+                "insert into institutions (id, name, country, start_url, source, grad_relevance, city, type, csrankings_name, updated_at)"
+                " values (?, ?, ?, ?, ?, 'yes', ?, ?, ?, ?) on conflict (id) do update set name = excluded.name,"
                 " start_url = excluded.start_url, source = excluded.source, city = excluded.city, type = excluded.type,"
-                " updated_at = excluded.updated_at",
-                (d["institution_id"], d["institution"], country, d["home"], d["source"], d["city"], d["type"], t))
+                " csrankings_name = excluded.csrankings_name, updated_at = excluded.updated_at",
+                (d["institution_id"], d["institution"], country, d["home"], d["source"], d["city"], d["type"], d["csrankings_name"], t))
             conn.execute(
                 "insert into programs (id, institution_id, department, program, start_urls, scope, override, source, degrees)"
-                " values (?, ?, ?, ?, ?, ?, 1, ?, ?) on conflict (id) do update set program = excluded.program,"
+                " values (?, ?, ?, ?, ?, ?, ?, ?, ?) on conflict (id) do update set program = excluded.program, override = excluded.override,"
                 " start_urls = excluded.start_urls, scope = excluded.scope, source = excluded.source, degrees = excluded.degrees",
                 (d["id"], d["institution_id"], d["department"], d["program"], json.dumps(d["start_urls"]),
-                 json.dumps(d["scope"]), d["source"], json.dumps(d["degrees"])))
-        ids = [d["id"] for d in seeds.depts]
+                 json.dumps(d["scope"]), int(d["override"]), d["source"], json.dumps(d["degrees"])))
+        ids = [d["id"] for d in depts]
         conn.execute("delete from programs where institution_id in (select id from institutions where country = ?)"
                      f" and id not in ({','.join('?' * len(ids))})", (country, *ids))
     return seeds
@@ -401,7 +424,7 @@ def load_seeds(db: str | Path, only: set[str] | None = None) -> Seeds:
     conn = connect(db)
     rows = conn.execute(
         "select p.*, i.name as institution, i.country from programs p join institutions i on i.id = p.institution_id"
-        " order by p.rowid"
+        " where p.start_urls != '[]' order by p.rowid"  # without a start page: a site that refuses robots
     ).fetchall()
     sources = conn.execute("select * from scholarship_sources order by rowid").fetchall()
     conn.close()

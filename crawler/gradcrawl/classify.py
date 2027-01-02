@@ -3,6 +3,8 @@
 import re
 from urllib.parse import unquote, urlsplit
 
+from gradcrawl.scope import domain_labels
+
 TAGS = {
     # "application" alone is too broad ("Computing Applications"); only application requirements/deadlines count.
     "admissions": re.compile(
@@ -14,6 +16,11 @@ TAGS = {
     "grad": re.compile(  # a master's page or graduate program page that names neither admissions nor a PhD
         r"\bmaster'?s?\b|\bm\.?s\.?c?\b|\bmscs\b|\bmcs\b|(?<!under)graduate[\s_-]+(?:programs?|studies|degrees?|handbook)", re.I),
 }
+# Outside the US a "faculty" is mostly a division of the university ("Faculty of Science"), and its people are "staff",
+# and the language test often has a page of its own.
+STAFF = re.compile(r"(?<!support )(?<!support-)\bstaff\b|\bpeople\b|professors?\b|researchers\b|\bemployees\b|faculty[\s_-]+members", re.I)
+TAGS_ABROAD = {**TAGS, "faculty": STAFF, "admissions": re.compile(
+    TAGS["admissions"].pattern + r"|(?:language|english)[\s_-]+(?:\w+[\s_-]+)?(?:requirements?|proficiency)", re.I)}
 # Funding often sits inside the PhD/admissions page itself, not on a page of its own.
 FUNDING_BODY = re.compile(r"stipend|tuition (?:waiver|scholarship|remission)|assistantship", re.I)
 # Computer science context, and the navigation that leads from a university homepage to a department.
@@ -47,10 +54,10 @@ HOW_TO_APPLY = re.compile(
     r"(?:requirements?|process|procedures?|faqs?)|(?:requirements?|faqs?)[\s_-]*(?:for[\s_-]*)?(?:graduate[\s_-]*)?admission", re.I)
 
 
-def crawl_value(url: str, text: str = "") -> int:
+def crawl_value(url: str, text: str = "", abroad: bool = False) -> int:
     """How soon to fetch a CS page when time is short: admissions and funding, then degree pages, then lists of
     faculty; one professor's page, news and the like come last, so they can't use up a department's crawl."""
-    tags, last = set(classify(url, text)), url.rstrip("/").rsplit("/", 1)[-1]
+    tags, last = set(classify(url, text, abroad)), url.rstrip("/").rsplit("/", 1)[-1]
     if CHATTER.search(url) or CHATTER.search(text):
         return 11
     if HOW_TO_APPLY.search(url) or HOW_TO_APPLY.search(text):
@@ -60,7 +67,8 @@ def crawl_value(url: str, text: str = "") -> int:
     if {"phd", "grad"} & tags or GRADUATE.search(last) or GRADUATE.search(text):
         return 35
     if "faculty" in tags:
-        return 30 if PEOPLE_LIST.search(last) or PEOPLE_LIST.search(text) else 12
+        people = STAFF if abroad else PEOPLE_LIST
+        return 30 if people.search(last) or people.search(text) else 12
     return 20
 
 
@@ -68,8 +76,9 @@ def is_facet(query: str) -> bool:
     return bool(FACET_QUERY.search(query))
 
 
-def classify(url: str, text: str = "") -> list[str]:
-    return sorted(t for t, rx in TAGS.items() if rx.search(url) or rx.search(text))
+def classify(url: str, text: str = "", abroad: bool = False) -> list[str]:
+    tags = TAGS_ABROAD if abroad else TAGS
+    return sorted(t for t, rx in tags.items() if rx.search(url) or rx.search(text))
 
 
 def is_hub(url: str, text: str = "") -> bool:
@@ -125,20 +134,63 @@ def degree_field(text: str) -> str | None:
 OTHER_DEGREE = re.compile(rf"(?:{OTHER_FIELD.pattern})\w*,? \(?{DEGREE_WORDS}(?![a-z])|{DEGREE_WORDS} (?:degrees? |programs? )?in (?:{OTHER_FIELD.pattern})", re.I)
 
 
+# What European universities call computer science.
+# A master's beside the CS one, with its own rules.
+NEIGHBOUR = re.compile(r"artificial intelligence|\bai\b|data science|(?:cyber|computer) ?security|(?:business|medical) informatics", re.I)
+NOT_MASTER = re.compile(r"/(?:bachelors?|undergraduate|bsc|pre[- ]?masters?)\b|\bnumerus[- ]fixus\b", re.I)
+# "Applicants with a bachelor degree": whom a master's page is for, not a bachelor page
+HAS_BACHELOR = re.compile(r"\b(?:with|has|have|having|holding) (?:an?|your)?[ \w]{0,30}\bbachelor'?s?\b(?: (?:degree|diploma))?", re.I)
+CS_ABROAD = re.compile(r"(?<!business )(?<!medical )\binformati(?:cs|k|ca|que)\b|\bcomputing sciences?\b", re.I)
+
+
 def quotes_other_program(quote: str, abroad: bool = False) -> bool:
     """The page covers several programs and this sentence is about another one ("Data Science MS - Fall 2027 ...")."""
     if abroad:
-        quote = re.sub(r"\binformati(?:cs|k)\b", "Computer Science", quote, flags=re.I)  # its name in Germany
+        quote = CS_ABROAD.sub("Computer Science", quote)
     return bool(OTHER_DEGREE.search(quote)) and not CS_NAME.search(quote)
 
 
 TITLE_PARTS = re.compile(r"\s*[|»·•<]\s*|\s+[-–—:]+\s+|:\s+")
 
 
-def page_subject(url: str, title: str | None) -> str | None:
+def names_cs(s: str) -> bool:
+    """Whether an address or title outside the US names computer science itself, not only a field near it."""
+    return bool(CS_NAME.search(CS_ABROAD.sub("Computer Science", s.replace("-", " "))))
+
+
+# "for students who want to study the Master of Science in Public Policy": an award for one program
+ONE_DEGREE = re.compile(r"\bstudy(?:ing)? the (?:master(?:['’]s)?(?: of (?:science|arts))?|msc|ma)(?: program(?:me)?)? in ([^.;,]{3,60})", re.I)
+
+
+def for_other_degree(quote: str) -> bool:
+    """Outside the US: an award whose page says it is for a master's in another field."""
+    m = ONE_DEGREE.search(quote)
+    return bool(m) and not names_cs(m[1]) and not NEIGHBOUR.search(m[1])
+
+
+# .../masters/chemistry, .../msc-programmes/msc-nanoscience: one program's own page, not a page for them all
+ONE_PROGRAM = re.compile(r"/[\w-]*(?:programmes|programs|masters)/([^/?#]+)", re.I)
+FOR_ALL = re.compile(r"admission|appl(?:y|ic)|tuition|fees?\b|scholarship|deadline|requirement|language|financ|general|webinar|contact", re.I)
+
+
+def other_program(url: str, listed: list[str] = ()) -> bool:
+    """Outside the US: the address is one program's own page, which neither names computer science nor is a
+    program of the listed pages (a university whose only master's in the field is in artificial intelligence)."""
+    names = ONE_PROGRAM.findall(urlsplit(url).path)
+    ours = {n for u in listed for n in ONE_PROGRAM.findall(urlsplit(u).path)}
+    return bool(names) and names[-1] not in ours and not FOR_ALL.search(names[-1]) and not names_cs(names[-1]) and not re.search(r"\bm?-?cs\b", names[-1], re.I)
+
+
+def page_subject(url: str, title: str | None, abroad: bool = False) -> str | None:
     """'cs', 'other' (another field, a certificate, minor or undergraduate page), or None when nothing says.
     The title's first part that names a field decides; a department or site name only does when the address
     doesn't name another field ("Brown CS: Applying" under /degrees/cybersecurity/ is about cybersecurity)."""
+    if abroad:
+        title = CS_ABROAD.sub("Computer Science", title or "")
+        url = CS_ABROAD.sub("computer science", re.sub(r"(?<=[a-z])[-_](?=[a-z])", " ", url))
+        if NOT_MASTER.search(url) or NOT_MASTER.search("/" + title.lstrip()):
+            return "other"
+        title, url = HAS_BACHELOR.sub(" ", title), HAS_BACHELOR.sub(" ", url)
     site_is_cs = False
     for part in TITLE_PARTS.split(title or ""):
         if len(part.split()) > 12:
@@ -185,7 +237,8 @@ OTHER_UNIT = re.compile(r"\b(?:department|college|school|program|center|institut
 def is_university_wide(url: str, title: str | None) -> bool:
     """The graduate school's general admissions page, whose rules hold for every graduate program of the university."""
     u = urlsplit(url)
-    host = re.sub(r"[^a-z.]", "", ".".join((u.hostname or "").split(".")[:-2]).lower()).replace(".", "")
+    labels = (u.hostname or "").split(".")
+    host = re.sub(r"[^a-z]", "", "".join(labels[:-domain_labels(u.hostname or "")]).lower())
     path = re.sub(r"[^a-z]", "", unquote(u.path).lower())
     return bool(not u.query and GENERAL_HOST.fullmatch(host) and GENERAL_PATH.fullmatch(path)
                 and re.search(r"(?<!under)grad|doctora|phd|master", f"{url} {title or ''}", re.I)

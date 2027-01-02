@@ -105,8 +105,11 @@ def test_country_files_apply(tmp_path, path):
     data = json.loads(path.read_text(encoding="utf-8"))
     conn = connect(tmp_path / "m.db")
     apply_country(conn, data)
-    assert len(load_seeds(tmp_path / "m.db").depts) == len({u["id"] for u in data["universities"]}) == len(data["universities"])
-    assert {u["type"] for u in data["universities"]} == {"public", "private"}
+    closed = [u["id"] for u in data["universities"] if isinstance(u["pages"], dict) and not (u["department_pages"] or any(u["pages"].values()))]
+    assert len({u["id"] for u in data["universities"]}) == len(data["universities"])
+    assert len(load_seeds(tmp_path / "m.db").depts) == len(data["universities"]) - len(closed)
+    assert {u["type"] for u in data["universities"]} <= {"public", "private"}
+    assert conn.execute("select count(*) from programs").fetchone()[0] == len(data["universities"])
 
 
 def test_only_approved_pages_and_those_below_them_prove_facts(tmp_path):
