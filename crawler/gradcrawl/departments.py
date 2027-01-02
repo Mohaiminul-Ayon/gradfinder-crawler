@@ -138,7 +138,8 @@ def main(argv=None) -> int:
     report["scholarship_sources"] = len(apply_scholarships(
         conn, json.loads((CRAWLER_DIR / "scholarships.json").read_text(encoding="utf-8"))).depts)
     for f in sorted((CRAWLER_DIR / "countries").glob("*.json")):
-        report[f.stem] = len(apply_country(conn, json.loads(f.read_text(encoding="utf-8"))).depts)
+        data = json.loads(f.read_text(encoding="utf-8"))
+        report[f.stem] = {"universities": len(data["universities"]), "crawled": len(apply_country(conn, data).depts)}
     print(json.dumps(report, indent=2))
     return 0
 

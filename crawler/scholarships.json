@@ -1,5 +1,5 @@
 {
-  "approved": "US awards: founder MVP scope v2, checked live 2026-12-08. Germany and Europe: founder request 2026-12-22, official pages checked live the same day, except DAAD's two, whose site was offline after a cyberattack on 2026-12-17. Computer science awards in Germany: founder request 2026-12-31, checked live that day",
+  "approved": "US awards: founder MVP scope v2, checked live 2026-12-08. Germany and Europe: founder request 2026-12-22, official pages checked live the same day, except DAAD's two, whose site was offline after a cyberattack on 2026-12-17. Computer science awards in Germany: founder request 2026-12-31, checked live that day. Study in NL list: founder request 2027-01-02, opened that day",
   "sources": [
     {"id": "sch-fulbright", "name": "Fulbright Foreign Student Program", "org": "U.S. Department of State",
      "country": "United States", "start_urls": ["https://foreign.fulbrightonline.org/"],
@@ -103,6 +103,9 @@
     {"id": "sch-uva", "name": "Amsterdam Merit Scholarship", "org": "University of Amsterdam",
      "country": "Netherlands", "start_urls": ["https://www.uva.nl/en/education/fees-and-funding/masters-scholarships-and-loans/amsterdam-merit-scholarship"],
      "scope": [{"prefix": "https://www.uva.nl/en/education/fees-and-funding/masters-scholarships-and-loans/amsterdam-merit-scholarship", "purpose": "scholarship"}]},
+    {"id": "sch-nl-finder", "name": "Study in NL scholarship list", "org": "Nuffic, Study in NL",
+     "country": "Netherlands", "start_urls": ["https://www.studyinnl.org/finances/scholarships"],
+     "scope": [{"prefix": "https://www.studyinnl.org/finances/scholarships", "purpose": "scholarship"}]},
     {"id": "sch-si", "name": "Swedish Institute Scholarships for Global Professionals", "org": "Swedish Institute",
      "country": "Sweden", "start_urls": ["https://si.se/en/apply/scholarships/swedish-institute-scholarships-for-global-professionals/"],
      "scope": [{"prefix": "https://si.se/en/apply/scholarships/swedish-institute-scholarships-for-global-professionals/", "purpose": "scholarship"}]},

@@ -18,6 +18,7 @@ from itertools import zip_longest
 from pathlib import Path
 
 from gradcrawl.classify import HOW_TO_APPLY
+from gradcrawl.countries import COUNTRIES, LANGUAGES, is_abroad, starts
 from gradcrawl.manifest import CRAWLER_DIR, DEFAULT_DB, connect
 from gradcrawl.spiders.base import now
 
@@ -28,13 +29,12 @@ ENUMS = {
     "funding": {"full", "partial", "none", "varies"},
     "gre": {"required", "optional", "not required"},
     "tuition_waiver": {"yes", "no"},
-    "language": {"english", "german", "english and german"},  # of instruction; asked only outside the US
     "citizenship": None,  # "any", "us_only", or "listed: A, B"
     "degree": {"phd", "ms", "both"},
 }
 FIELDS = {
     "program": {"deadline", "funding", "stipend_usd", "funding_years", "tuition_waiver", "english_min", "gre",
-                "application_fee_usd", "tuition_usd", "documents", "letters", "email", "tuition", "language"},
+                "application_fee_usd", "tuition_usd", "documents", "letters", "email", "tuition", "tuition_local", "language"},
     "professor": {"title", "areas", "email"},
     "scholarship": {"amount", "citizenship", "degree", "deadline", "documents", "letters"},
 }
@@ -91,15 +91,23 @@ PAGE TEXT:
 # Added for universities outside the US, which name semesters, money and applicants differently.
 ABROAD = """
 This university is in {country}. Follow these rules as well:
-- Intakes: the winter semester starts in October, so winter semester 2027/28 is intake "Fall 2027"; the summer semester
-  starts in April, so summer semester 2028 is "Spring 2028". A yearly date without a year belongs to intake "{intake}"
-  for the winter semester. In 31.05. the day comes first.
+- Intakes: a year of studies starts in {fall}, so {fall} 2027, winter semester 2027/28 and academic year 2027-2028 are all
+  intake "Fall 2027"; the second start is in {spring}, so {spring} 2028 and summer semester 2028 are "Spring 2028". A yearly
+  date without a year belongs to intake "{intake}" for the {fall} start. In 31.05., 31/05 and 31-05 the day comes first.
 - When a period is given ("15 April - 31 May"), the deadline is its last day. Applicants who are not EU citizens are
-  applicant "international"; EU citizens, and people with a German degree, are "domestic". Give both when they differ.
-- Extra program fields: tuition (what non-EU students pay, with currency and period as printed, e.g. "€1,500 per
-  semester", or "none" when the page says there are no tuition fees; the small semester contribution is not tuition),
-  language (language of instruction: english | german | english and german).
-- Never use the fields that end in _usd, and give no claims of kind "professor".
+  applicant "international"; citizens of {country} or the EU, and people with a degree from {country}, are "domestic".
+  Give both when they differ.
+- Extra program fields: tuition (what international, non-EU students pay{foreign_fee}, as amount, currency and period, e.g. "€1,500 per
+  semester" or "€21,500 per year", or "none" when the page says there are no tuition fees; the small semester contribution
+  is not tuition), tuition_local (the lower fee for citizens of {country} or the EU, such as a statutory fee, written the
+  same way), language (language of instruction: english | {languages}, or two of them as "english and ...").
+  The quote of a fee must hold the amount, whose fee it is and its period or academic year; join parts that stand apart
+  on the page with " ... ", in the order they stand there. Give the newest academic year only. Never give the local fee as tuition.
+- Computer Science may be called Informatics or Computing Science here. When the whole page is about one master's in
+  artificial intelligence, data science or cyber security, give that program's facts.
+- Kind "professor" only for full, associate and assistant professors and lecturers on a list of the department's staff:
+  no PhD students, postdocs, support staff or program coordinators.
+- Never use the fields that end in _usd.
 """
 
 
@@ -146,6 +154,11 @@ def normalize_claim(c: dict) -> dict:
         value = raw.lower()
         if value not in ENUMS[field]:
             raise Malformed(f"{field} must be one of {sorted(ENUMS[field])}: {raw}")
+    elif field == "language":
+        words = [w for w in re.split(r"[\s,/&|]+|\band\b", raw.lower()) if w]
+        if not words or not set(words) <= LANGUAGES:
+            raise Malformed(f"language must be one or more of {sorted(LANGUAGES)}: {raw}")
+        value = " and ".join(dict.fromkeys(words))
     elif field == "documents":
         items = [x.strip() for x in re.split(r"[,;\n]", raw) if x.strip()]
         if not items:
@@ -224,6 +237,9 @@ GOOD_URL = re.compile(r"admission|apply|prospective|requirement|deadline|funding
 NOISE_URL = re.compile(r"news|events?/|stor(?:y|ies)|seminar|talks?/|awards?/|thesis|defense|blog|calendar|summit|alumni|giving", re.I)
 
 
+LISTED = 9  # a page that a country's list names: fetched and read before those the crawler found
+
+
 def page_score(r) -> float:
     """Most useful first when the model quota is short: admissions and funding pages, then faculty lists."""
     t, u = r["tags"] or "", r["url"]
@@ -236,7 +252,7 @@ def queue(conn: sqlite3.Connection, limit: int, program_id: str | None = None):
     big university can't use up the day's quota."""
     rows = conn.execute(
         "select q.url, q.content_hash, q.program_id, p.text, p.tags, p.title, s.id as source_id,"
-        " coalesce(i.name, s.org) as institution, coalesce(g.department, 'Scholarship') as department, i.country"
+        " coalesce(i.name, s.org) as institution, coalesce(g.department, 'Scholarship') as department, i.country, p.via"
         " from extract_queue q join pages p on p.url = q.url and p.program_id = q.program_id"
         " left join programs g on g.id = q.program_id left join institutions i on i.id = g.institution_id"
         " left join scholarship_sources s on s.id = q.program_id"  # external award pages have no program row
@@ -250,7 +266,8 @@ def queue(conn: sqlite3.Connection, limit: int, program_id: str | None = None):
             or on_cs_page(r["program_id"], r["url"], r["title"], "professor" if "faculty" in (r["tags"] or "") else "program")]
     by_program: dict[str, list] = {}
     # a page that really lists the application documents usually states the other requirements too
-    for r in sorted(rows, key=lambda r: page_score(r) + 3 * bool(documents_in(r["text"] or "")), reverse=True):
+    for r in sorted(rows, key=lambda r: page_score(r) + 3 * bool(documents_in(r["text"] or ""))
+                    + LISTED * (r["via"] == "seed" and is_abroad(r["country"])), reverse=True):
         by_program.setdefault(r["program_id"], []).append(r)
     turns = [r for tier in zip_longest(*by_program.values()) for r in tier if r is not None]
     return turns[:limit]
@@ -275,8 +292,11 @@ def run(conn: sqlite3.Connection, llm, limit: int = 1000, reference: dict | None
             break  # the rest stays queued; leaves the run time to publish and save
         prompt = PROMPT.format(institution=task["institution"], department=task["department"], url=task["url"],
                                text=(task["text"] or "")[:MAX_PAGE_CHARS])
-        if task["country"] not in (None, "US"):
-            prompt += ABROAD.format(country=task["country"], intake=intakes(date.today())[0])
+        if is_abroad(task["country"]):
+            fall, spring = starts(task["country"])
+            prompt += ABROAD.format(country=task["country"], intake=intakes(date.today())[0], fall=fall, spring=spring,
+                                    foreign_fee=f" (the {COUNTRIES[task['country']].foreign_fee} fee)" * bool(COUNTRIES[task["country"]].foreign_fee),
+                                    languages=" | ".join(COUNTRIES[task["country"]].languages) or "the page's word")
         try:
             out = llm.generate_json(prompt, SCHEMA)
         except BudgetExhausted:

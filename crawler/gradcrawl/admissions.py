@@ -197,7 +197,7 @@ def email_in(text: str, domain: str) -> tuple[str, str] | None:
 # Application systems universities use. commonapp.org and the like are for undergraduates.
 VENDOR = re.compile(
     r"(?:^|\.)(?:applyweb\.com|applyyourself\.com|collegenet\.com|liaisoncas\.(?:com|org)|myliaison\.com|gradcas\.org|technolutions\.net"
-    r"|applytexas\.org|embark\.com|elluciancrmrecruit\.com)$", re.I)
+    r"|applytexas\.org|embark\.com|elluciancrmrecruit\.com|(?<!info\.)studielink\.nl)$", re.I)
 # One field's own system on the same hosts: CSDCAS is for speech-language pathology, PTCAS for physical therapy.
 FIELD_SYSTEM = re.compile(r"^(?!gradcas|engineeringcas)\w*(?:cas|caspa|sophas)\d*\.", re.I)
 APPLY_HOST = re.compile(r"^(?:[\w-]*apply[\w-]*|(?:[\w-]*-)?applications?|(?:online|grad(?:uate)?)-?app\w*)$", re.I)

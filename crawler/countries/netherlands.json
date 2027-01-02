@@ -1,0 +1,408 @@
+{
+ "approved": "Official university pages only. Each link was opened and its robots.txt checked on 2027-01-02.",
+ "country": "Netherlands",
+ "code": "nl",
+ "universities": [
+  {
+   "id": "tudelft",
+   "name": "TU Delft",
+   "city": "Delft",
+   "type": "public",
+   "url": "https://www.tudelft.nl/en/",
+   "degrees": [
+    "ms",
+    "phd"
+   ],
+   "csrankings_name": "TU Delft",
+   "csrankings_faculty": 148,
+   "fee_amount_visible": true,
+   "department_pages": [
+    "https://www.tudelft.nl/en/eemcs"
+   ],
+   "pages": {
+    "masters": [
+     "https://www.tudelft.nl/en/education/programmes/masters/cs/msc-computer-science",
+     "https://www.tudelft.nl/en/education/programmes/masters/dsait/msc-data-science-and-artificial-intelligence-technology"
+    ],
+    "admissions": [
+     "https://www.tudelft.nl/en/education/programmes/masters/cs/msc-computer-science/admission-and-application/non-eu-efta-applicants-with-an-international-bachelor-degree"
+    ],
+    "tuition": [
+     "https://www.tudelft.nl/en/education/study-programme-orientation/practical-matters/tuition-fee-finances"
+    ],
+    "scholarships": [
+     "https://www.tudelft.nl/en/education/study-programme-orientation/practical-matters/scholarships"
+    ]
+   },
+   "missing": []
+  },
+  {
+   "id": "utwente",
+   "name": "University of Twente",
+   "city": "Enschede",
+   "type": "public",
+   "url": "https://www.utwente.nl/en/",
+   "degrees": [
+    "ms",
+    "phd"
+   ],
+   "csrankings_name": "University of Twente",
+   "csrankings_faculty": 94,
+   "fee_amount_visible": true,
+   "department_pages": [
+    "https://www.utwente.nl/en/eemcs/"
+   ],
+   "pages": {
+    "masters": [
+     "https://www.utwente.nl/en/education/master/programmes/computer-science/"
+    ],
+    "admissions": [
+     "https://www.utwente.nl/en/education/master/programmes/computer-science/admission/admission-international/"
+    ],
+    "tuition": [
+     "https://www.utwente.nl/en/education/master/tuition-fees/"
+    ],
+    "scholarships": [
+     "https://www.utwente.nl/en/education/scholarship-finder/university-of-twente-scholarship/"
+    ]
+   },
+   "missing": []
+  },
+  {
+   "id": "tue",
+   "name": "TU Eindhoven",
+   "city": "Eindhoven",
+   "type": "public",
+   "url": "https://www.tue.nl/en/",
+   "degrees": [
+    "ms",
+    "phd"
+   ],
+   "csrankings_name": "TU Eindhoven",
+   "csrankings_faculty": 78,
+   "fee_amount_visible": true,
+   "department_pages": [
+    "https://www.tue.nl/en/our-university/departments/mathematics-and-computer-science"
+   ],
+   "pages": {
+    "masters": [
+     "https://www.tue.nl/en/education/graduate-school/master-computer-science-and-engineering",
+     "https://www.tue.nl/en/education/graduate-school/master-data-science-and-artificial-intelligence"
+    ],
+    "admissions": [
+     "https://www.tue.nl/en/education/become-a-tue-student/admission-and-enrollment/programtype/master/"
+    ],
+    "tuition": [
+     "https://www.tue.nl/en/education/become-a-tue-student/tuition-fees-and-other-study-costs/tuition-fee"
+    ],
+    "scholarships": [
+     "https://www.tue.nl/en/education/become-a-tue-student/scholarships-and-grants"
+    ]
+   },
+   "missing": []
+  },
+  {
+   "id": "vu",
+   "name": "Vrije Universiteit Amsterdam",
+   "city": "Amsterdam",
+   "type": "public",
+   "url": "https://vu.nl/en",
+   "degrees": [
+    "ms",
+    "phd"
+   ],
+   "csrankings_name": "VU Amsterdam",
+   "csrankings_faculty": 70,
+   "fee_amount_visible": false,
+   "department_pages": [
+    "https://vu.nl/en/about-vu/faculties/faculty-of-science/departments/computer-science"
+   ],
+   "pages": {
+    "masters": [
+     "https://vu.nl/en/education/master/computer-science-joint-degree-vu-uva",
+     "https://vu.nl/en/education/master/artificial-intelligence",
+     "https://vu.nl/en/education/master/computer-security"
+    ],
+    "admissions": [
+     "https://vu.nl/en/education/master/computer-science-joint-degree-vu-uva/admissions",
+     "https://vu.nl/en/education/more-about/apply-masters-programme"
+    ],
+    "tuition": [
+     "https://vu.nl/en/education/more-about/payment-of-tuition-fees-digital-direct-debit-authorisation"
+    ],
+    "scholarships": [
+     "https://vu.nl/en/education/more-about/incoming-master-scholarships"
+    ]
+   },
+   "missing": []
+  },
+  {
+   "id": "uva",
+   "name": "University of Amsterdam",
+   "city": "Amsterdam",
+   "type": "public",
+   "url": "https://www.uva.nl/en",
+   "degrees": [
+    "ms",
+    "phd"
+   ],
+   "csrankings_name": "University of Amsterdam",
+   "csrankings_faculty": 65,
+   "fee_amount_visible": true,
+   "department_pages": [
+    "https://ivi.uva.nl/"
+   ],
+   "pages": {
+    "masters": [
+     "https://www.uva.nl/en/masters/masters-programmes/computer-science",
+     "https://www.uva.nl/en/masters/masters-programmes/artificial-intelligence"
+    ],
+    "admissions": [
+     "https://www.uva.nl/en/masters/masters-programmes/computer-science/application-and-admission"
+    ],
+    "tuition": [
+     "https://www.uva.nl/en/education/fees-and-funding/tuition-fees/tuition-fees.html"
+    ],
+    "scholarships": [
+     "https://www.uva.nl/en/education/fees-and-funding/masters-scholarships-and-loans/scholarships-and-loans.html"
+    ]
+   },
+   "missing": []
+  },
+  {
+   "id": "radboud",
+   "name": "Radboud University",
+   "city": "Nijmegen",
+   "type": "public",
+   "url": "https://www.ru.nl/en",
+   "degrees": [
+    "ms",
+    "phd"
+   ],
+   "csrankings_name": "Radboud University",
+   "csrankings_faculty": 63,
+   "fee_amount_visible": false,
+   "department_pages": [
+    "https://www.ru.nl/en/institute-for-computing-and-information-sciences"
+   ],
+   "pages": {
+    "masters": [
+     "https://www.ru.nl/en/education/masters/computing-science",
+     "https://www.ru.nl/en/education/masters/data-science-and-ai",
+     "https://www.ru.nl/en/education/masters/cyber-security"
+    ],
+    "scholarships": [
+     "https://www.ru.nl/en/education/scholarships/radboud-scholarship-programme",
+     "https://www.ru.nl/en/education/scholarships"
+    ]
+   },
+   "missing": [
+    "admissions",
+    "tuition"
+   ]
+  },
+  {
+   "id": "utrecht",
+   "name": "Utrecht University",
+   "city": "Utrecht",
+   "type": "public",
+   "url": "https://www.uu.nl/en",
+   "degrees": [
+    "ms",
+    "phd"
+   ],
+   "csrankings_name": "Utrecht University",
+   "csrankings_faculty": 60,
+   "fee_amount_visible": true,
+   "department_pages": [
+    "https://www.uu.nl/en/organisation/department-of-information-and-computing-sciences"
+   ],
+   "pages": {
+    "masters": [
+     "https://www.uu.nl/en/masters/computing-science",
+     "https://www.uu.nl/en/masters/artificial-intelligence",
+     "https://www.uu.nl/en/masters/data-science"
+    ],
+    "admissions": [
+     "https://www.uu.nl/en/masters/general-information/application-and-admission"
+    ],
+    "tuition": [
+     "https://www.uu.nl/en/masters/general-information/application-and-admission/fees/tuition-fees"
+    ],
+    "scholarships": [
+     "https://www.uu.nl/en/masters/general-information/application-and-admission/scholarships-and-grants"
+    ]
+   },
+   "missing": []
+  },
+  {
+   "id": "leiden",
+   "name": "Leiden University",
+   "city": "Leiden",
+   "type": "public",
+   "url": "https://www.universiteitleiden.nl/en",
+   "degrees": [
+    "ms",
+    "phd"
+   ],
+   "csrankings_name": "Leiden University",
+   "csrankings_faculty": 53,
+   "fee_amount_visible": false,
+   "department_pages": [],
+   "pages": {},
+   "could_not_open": [
+    {
+     "url": "https://www.universiteitleiden.nl/en",
+     "reason": "site blocks robots"
+    },
+    {
+     "url": "https://www.universiteitleiden.nl/en/science/computer-science",
+     "reason": "site blocks robots"
+    },
+    {
+     "url": "https://www.universiteitleiden.nl/en/education/study-programmes/master/computer-science",
+     "reason": "site blocks robots"
+    },
+    {
+     "url": "https://www.universiteitleiden.nl/en/education/study-programmes/master/computer-science/artificial-intelligence",
+     "reason": "site blocks robots"
+    },
+    {
+     "url": "https://www.universiteitleiden.nl/en/education/study-programmes/master/computer-science/admission-and-application",
+     "reason": "site blocks robots"
+    },
+    {
+     "url": "https://www.universiteitleiden.nl/en/education/admission-and-application",
+     "reason": "site blocks robots"
+    },
+    {
+     "url": "https://www.universiteitleiden.nl/en/education/admission-and-application/tuition-fees",
+     "reason": "site blocks robots"
+    },
+    {
+     "url": "https://www.student.universiteitleiden.nl/en/administration/finances/tuition-fees",
+     "reason": "site blocks robots"
+    },
+    {
+     "url": "https://www.universiteitleiden.nl/en/scholarships",
+     "reason": "site blocks robots"
+    },
+    {
+     "url": "https://www.universiteitleiden.nl/en/science/computer-science/staff",
+     "reason": "site blocks robots"
+    }
+   ],
+   "missing": [
+    "masters",
+    "admissions",
+    "tuition",
+    "scholarships",
+    "department"
+   ]
+  },
+  {
+   "id": "maastricht",
+   "name": "Maastricht University",
+   "city": "Maastricht",
+   "type": "public",
+   "url": "https://www.maastrichtuniversity.nl/",
+   "degrees": [
+    "ms",
+    "phd"
+   ],
+   "csrankings_name": "Maastricht University",
+   "csrankings_faculty": 37,
+   "fee_amount_visible": true,
+   "department_pages": [
+    "https://www.maastrichtuniversity.nl/research/department-advanced-computing-sciences"
+   ],
+   "pages": {
+    "masters": [
+     "https://www.maastrichtuniversity.nl/education/master/programmes/artificial-intelligence",
+     "https://www.maastrichtuniversity.nl/education/master/programmes/data-science-decision-making"
+    ],
+    "admissions": [
+     "https://www.maastrichtuniversity.nl/study/admission-enrolment/applying-maastricht-university"
+    ],
+    "tuition": [
+     "https://www.maastrichtuniversity.nl/study/admission-enrolment/tuition-fees"
+    ],
+    "scholarships": [
+     "https://www.maastrichtuniversity.nl/studeren/toelating-inschrijving/financing-your-studies/scholarships"
+    ]
+   },
+   "could_not_open": [
+    {
+     "url": "https://curriculum.maastrichtuniversity.nl/education/partner-program-master/artificial-intelligence",
+     "reason": "no answer"
+    }
+   ],
+   "missing": []
+  },
+  {
+   "id": "groningen",
+   "name": "University of Groningen",
+   "city": "Groningen",
+   "type": "public",
+   "url": "https://www.rug.nl/?lang=en",
+   "degrees": [
+    "ms",
+    "phd"
+   ],
+   "csrankings_name": "University of Groningen",
+   "csrankings_faculty": 34,
+   "fee_amount_visible": false,
+   "department_pages": [
+    "https://www.rug.nl/research/bernoulli/?lang=en"
+   ],
+   "pages": {
+    "masters": [
+     "https://www.rug.nl/masters/computing-science/?lang=en",
+     "https://www.rug.nl/masters/artificial-intelligence/"
+    ],
+    "admissions": [
+     "https://www.rug.nl/fse/education/admission-and-application/apply-msc/"
+    ],
+    "tuition": [
+     "https://www.rug.nl/education/application-enrolment-tuition-fees/"
+    ],
+    "scholarships": [
+     "https://www.rug.nl/education/scholarships/"
+    ]
+   },
+   "missing": []
+  },
+  {
+   "id": "tilburg",
+   "name": "Tilburg University",
+   "city": "Tilburg",
+   "type": "public",
+   "url": "https://www.tilburguniversity.edu/",
+   "degrees": [
+    "ms",
+    "phd"
+   ],
+   "csrankings_name": "Tilburg University",
+   "csrankings_faculty": 23,
+   "fee_amount_visible": true,
+   "department_pages": [
+    "https://www.tilburguniversity.edu/about/schools/tshd/departments/dca"
+   ],
+   "pages": {
+    "masters": [
+     "https://www.tilburguniversity.edu/education/masters-programs/data-science-and-society",
+     "https://www.tilburguniversity.edu/education/masters-programs/cognitive-science-and-artificial-intelligence"
+    ],
+    "admissions": [
+     "https://www.tilburguniversity.edu/education/masters-programs/admission-application"
+    ],
+    "tuition": [
+     "https://www.tilburguniversity.edu/education/masters-programs/tuition-fees-scholarships"
+    ]
+   },
+   "missing": [
+    "scholarships"
+   ]
+  }
+ ]
+}

@@ -16,7 +16,8 @@ from scrapy.http import TextResponse
 
 from gradcrawl import links
 from gradcrawl.admissions import portal_links
-from gradcrawl.extract import page_score
+from gradcrawl.countries import is_abroad
+from gradcrawl.extract import LISTED, page_score
 from gradcrawl.manifest import DEFAULT_DB
 from gradcrawl.pagetext import fingerprint, main_text
 from gradcrawl.scope import domain_of
@@ -37,6 +38,7 @@ class RefreshSpider(ManifestMixin, scrapy.Spider):
         super().__init__(*args, **kwargs)
         self.init_manifest(db, programs)
         self.allowed_domains = sorted(self.seeds.allowed_domains())
+        self.abroad = {d["id"] for d in self.seeds.depts if d.get("kind") != "scholarship" and is_abroad(d["country"])}
         self.counts = {"unchanged": 0, "changed": 0, "failed": 0}
         with self.conn:
             self.run_id = self.conn.execute(
@@ -44,7 +46,7 @@ class RefreshSpider(ManifestMixin, scrapy.Spider):
 
     def pages(self):
         rows = self.conn.execute(
-            "select program_id, url, tags, etag, last_modified, content_hash, fail_count, portal_at from pages order by program_id, url"
+            "select program_id, url, tags, via, etag, last_modified, content_hash, fail_count, portal_at from pages order by program_id, url"
         ).fetchall()
         return [r for r in rows if self.only is None or r["program_id"] in self.only]
 
@@ -58,7 +60,7 @@ class RefreshSpider(ManifestMixin, scrapy.Spider):
                 headers["If-Modified-Since"] = p["last_modified"]
             yield scrapy.Request(
                 p["url"], self.parse, errback=self.on_error, headers=headers, dont_filter=True,
-                priority=round(10 * page_score(p)),  # a run cut short has fetched the most useful pages
+                priority=round(10 * (page_score(p) + LISTED * (p["via"] == "seed" and p["program_id"] in self.abroad))),  # a run cut short has fetched the most useful pages
                 meta={"program": p["program_id"], "page": dict(p), "handle_httpstatus_list": [304]},
             )
 
@@ -70,7 +72,8 @@ class RefreshSpider(ManifestMixin, scrapy.Spider):
         if response.status != 200 or not isinstance(response, TextResponse):
             self.failed(page, f"HTTP {response.status}")
             return
-        text = main_text(response.text)
+        # the US pages keep the text they were read with
+        text = main_text(response.text, unclosed_menus=page["program_id"] in self.abroad)
         h = fingerprint(text)
         etag = response.headers.get(b"ETag", b"").decode("latin-1") or None
         modified = response.headers.get(b"Last-Modified", b"").decode("latin-1") or None

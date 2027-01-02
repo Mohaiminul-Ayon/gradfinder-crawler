@@ -18,11 +18,11 @@ import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta, timezone
 
+from gradcrawl.countries import COUNTRIES, is_abroad
 from gradcrawl.manifest import DEFAULT_DB, connect
 
 API = "https://api.openalex.org"
 PAPERS = 3
-COUNTRY_CODES = {"Germany": "DE"}  # US institutions are stored as "US"
 REFRESH_DAYS = 30
 SUFFIXES = {"jr", "sr", "ii", "iii", "iv"}
 
@@ -60,7 +60,7 @@ class OpenAlex:
 
     def institution(self, name: str, country: str = "US") -> str | None:
         res = self.get("institutions", search=institution_query(name), **{"per-page": 3}, select="id,country_code")
-        code = COUNTRY_CODES.get(country, country)
+        code = COUNTRIES[country].code.upper() if is_abroad(country) else country  # US institutions are stored as "US"
         found = [r for r in res.get("results", []) if r.get("country_code") == code]
         return found[0]["id"].rsplit("/", 1)[-1] if found else None
 
